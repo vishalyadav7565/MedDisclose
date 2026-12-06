@@ -1,0 +1,1272 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  Check,
+  Clock,
+  ExternalLink,
+  FileCheck2,
+  FileSpreadsheet,
+  Globe,
+  Headphones,
+  HelpCircle,
+  Home,
+  IndianRupee,
+  LayoutGrid,
+  Lock,
+  Mail,
+  MapPin,
+  Megaphone,
+  MessageCircle,
+  PenLine,
+  Pill,
+  Play,
+  Plus,
+  Printer,
+  QrCode,
+  Search,
+  ShieldCheck,
+  Star,
+  Store,
+  TrendingUp,
+  User,
+  UserCheck,
+  X,
+  Zap,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import { fetchPublicStoreDirectory } from "../services/pharmacyService";
+
+function MedDiscloseLogo() {
+  return (
+    <Link to="/" className="flex items-center gap-2.5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-xs">
+        <svg viewBox="0 0 40 40" className="h-6 w-6" aria-hidden="true">
+          <rect x="16.5" y="7" width="7" height="26" rx="2.5" fill="#ffffff" />
+          <rect x="7" y="16.5" width="26" height="7" rx="2.5" fill="#ffffff" />
+        </svg>
+      </span>
+      <div className="leading-tight">
+        <div className="text-sm font-extrabold tracking-tight text-slate-900 sm:text-base">
+          MedDisclose <span className="text-emerald-700">UP</span>
+        </div>
+        <div className="text-[10px] font-semibold text-slate-500">
+          UPFSDA Compliance Portal
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+export function LandingPage() {
+  const { user, isConfigured } = useAuth();
+  const [directoryQuery, setDirectoryQuery] = useState("");
+  const [stores, setStores] = useState([]);
+  const [loadingDirectory, setLoadingDirectory] = useState(true);
+  const [infoModal, setInfoModal] = useState(null); // "terms" | "privacy" | "order" | "support" | null
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicStoreDirectory()
+      .then((list) => {
+        if (active) setStores(list);
+      })
+      .catch(() => {
+        if (active) setStores([]);
+      })
+      .finally(() => {
+        if (active) setLoadingDirectory(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredStores = useMemo(() => {
+    const q = directoryQuery.trim().toLowerCase();
+    if (!q) return stores;
+    return stores.filter(
+      (s) =>
+        s.pharmacyName.toLowerCase().includes(q) ||
+        s.premisesAddress.toLowerCase().includes(q) ||
+        (s.drugLicenseNumber || "").toLowerCase().includes(q) ||
+        s.slug.toLowerCase().includes(q) ||
+        (s.pharmacistName || "").toLowerCase().includes(q)
+    );
+  }, [stores, directoryQuery]);
+
+  const handleDirectorySearchSubmit = (e) => {
+    e.preventDefault();
+    const el = document.getElementById("directory-results");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  };
+
+  return (
+    <div id="top" className="min-h-screen bg-[#f6faf8] text-slate-900">
+      {/* 1. SaaS Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-emerald-950/10 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <MedDiscloseLogo />
+
+          <nav
+            aria-label="Primary Navigation"
+            className="hidden items-center gap-1.5 text-xs font-bold text-slate-700 lg:flex"
+          >
+            <a
+              href="#top"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2 text-emerald-800"
+            >
+              <Home className="h-3.5 w-3.5 text-emerald-700" />
+              <span>Home</span>
+            </a>
+            <a
+              href="#features"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-emerald-800"
+            >
+              <Star className="h-3.5 w-3.5 text-slate-500" />
+              <span>Features</span>
+            </a>
+            <a
+              href="#how-it-works"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-emerald-800"
+            >
+              <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
+              <span>How It Works</span>
+            </a>
+            <a
+              href="#pricing"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-emerald-800"
+            >
+              <IndianRupee className="h-3.5 w-3.5 text-slate-500" />
+              <span>Pricing</span>
+            </a>
+            <a
+              href="#directory"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-emerald-800"
+            >
+              <LayoutGrid className="h-3.5 w-3.5 text-slate-500" />
+              <span>Directory</span>
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2">
+            {user ? (
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-800"
+              >
+                <Store className="h-3.5 w-3.5" />
+                <span>Store Admin</span>
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+                >
+                  <User className="h-3.5 w-3.5 text-slate-600" />
+                  <span>Login</span>
+                </Link>
+                <Link
+                  to="/register"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-800"
+                >
+                  <PenLine className="h-3.5 w-3.5" />
+                  <span>Register</span>
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main>
+        {/* 2. Hero Section with Full-Bleed UP Pharmacy & QR Standee Artwork + Floating Preview Card */}
+        <section className="relative overflow-hidden bg-[#dff8f1]">
+          {/* Full-bleed desktop hero background image */}
+          <img
+            src="/images/hero-banner-up.png"
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 hidden h-full w-full object-cover object-[center_bottom] lg:block"
+          />
+
+          {/* Soft left-side readability gradient covering only the left copy zone */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#f5fcf9]/95 via-[#f5fcf9]/70 via-35% to-transparent lg:block"
+          />
+
+          {/* Subtle bottom curved wave transition into white trust bar */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1440 120"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute right-0 bottom-0 left-0 z-10 h-10 w-full text-white sm:h-14"
+          >
+            <path
+              fill="currentColor"
+              d="M0,75 C320,125 660,25 1040,80 C1250,110 1370,70 1440,55 L1440,120 L0,120 Z"
+            />
+          </svg>
+
+          <div className="relative z-20 mx-auto max-w-7xl px-4 pt-5 pb-10 sm:px-6 lg:px-8 lg:pt-8 lg:pb-16">
+            {!isConfigured && (
+              <div className="mb-6 flex items-center gap-2.5 rounded-xl border border-amber-300/90 bg-amber-50/95 px-4 py-2 text-xs text-amber-950 shadow-xs backdrop-blur-xs">
+                <Megaphone className="h-4 w-4 shrink-0 text-amber-700" />
+                <p>
+                  <span className="font-extrabold">Preview Mode:</span> Supabase{" "}
+                  <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-900">
+                    .env
+                  </code>{" "}
+                  keys are not set yet. Sample stores work live; add your
+                  Supabase project keys and run{" "}
+                  <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-900">
+                    supabase/schema.sql
+                  </code>{" "}
+                  to enable live registration &amp; Store Admin login.
+                </p>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 items-center gap-8 lg:min-h-[370px] lg:grid-cols-12 lg:gap-4">
+              {/* Left Copy Column (Left-aligned over clean left skyline) */}
+              <div className="space-y-4 text-left lg:col-span-5">
+                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300/90 bg-[#daf5ea]/95 px-3.5 py-1.5 text-xs font-extrabold text-emerald-950 shadow-2xs backdrop-blur-xs">
+                  <ShieldCheck className="h-4 w-4 text-emerald-700" />
+                  <span>100% Compliant with UPFSDA Order Dated 01/10/2026</span>
+                </div>
+
+                <h1 className="text-2xl font-extrabold leading-[1.18] tracking-tight text-slate-900 sm:text-3xl xl:text-[2.1rem]">
+                  Apni Pharmacy &amp; Hospital ki Public Website aur Counter QR
+                  Code Sirf{" "}
+                  <span className="relative inline-block text-emerald-700">
+                    5 Minute
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 180 14"
+                      className="absolute -bottom-1.5 left-0 h-3 w-full text-emerald-600"
+                      preserveAspectRatio="none"
+                    >
+                      <path
+                        d="M3,10 Q85,2 177,8"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </span>{" "}
+                  Mein Banayein.
+                </h1>
+
+                <ul className="space-y-2.5 pt-1 text-[13px] font-semibold text-slate-800 sm:text-sm">
+                  <li className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-emerald-700 shadow-2xs ring-1 ring-emerald-200/80">
+                      <Pill className="h-3.5 w-3.5" />
+                    </span>
+                    <span>
+                      Drug License &amp; Pharmacist Photo/Reg. No. Display
+                    </span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-emerald-700 shadow-2xs ring-1 ring-emerald-200/80">
+                      <TrendingUp className="h-3.5 w-3.5" />
+                    </span>
+                    <span>
+                      Weekly Stock &amp; 5-Column PTR / PTC Price List
+                    </span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-emerald-700 shadow-2xs ring-1 ring-emerald-200/80">
+                      <Printer className="h-3.5 w-3.5" />
+                    </span>
+                    <span>Ready-to-Print Counter QR Standee</span>
+                  </li>
+                </ul>
+
+                <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center">
+                  <Link
+                    to="/register"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 py-3 text-xs font-extrabold text-white shadow-sm transition-all hover:bg-emerald-800 sm:text-sm"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Register Your Pharmacy</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+
+                  <Link
+                    to="/DEMOMEDICALSTORE/home"
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-300/90 bg-white/95 px-5 py-3 text-xs font-bold text-slate-900 shadow-xs transition-all hover:border-emerald-400 hover:bg-emerald-50/40 sm:text-sm"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-slate-800 text-slate-800" />
+                    <span>View Live Store Demo</span>
+                    <ArrowRight className="h-4 w-4 text-slate-600" />
+                  </Link>
+                </div>
+              </div>
+
+              {/* Center Visual Window (keeps UP Map + Scan & Know More QR Standee + Pharmacy Sign visible) */}
+              <div className="hidden lg:col-span-3 lg:block" aria-hidden="true" />
+
+              {/* Mobile / Tablet Inline Artwork */}
+              <div className="overflow-hidden rounded-2xl border border-emerald-200/80 bg-white/60 shadow-sm lg:hidden">
+                <img
+                  src="/images/hero-banner-up.png"
+                  alt="UP Pharmacy Storefront with Scan & Know More QR Standee"
+                  className="h-auto w-full object-cover object-right"
+                />
+              </div>
+
+              {/* Right Floating Live Counter Disclosure Preview Card */}
+              <div className="lg:col-span-4">
+                <div className="mx-auto w-full max-w-[385px] overflow-hidden rounded-2xl border border-emerald-950/15 bg-white/95 shadow-2xl backdrop-blur-xs lg:mr-0 lg:ml-auto">
+                  <div className="flex items-center justify-between bg-gradient-to-r from-[#08392c] via-[#0d4a3a] to-[#0f5844] px-4 py-2.5 text-[11px] font-bold text-white">
+                    <span className="inline-flex items-center gap-1.5 text-emerald-200">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      <span className="tracking-wide uppercase">
+                        Live Counter Disclosure Preview
+                      </span>
+                    </span>
+                    <span className="font-mono text-[10px] text-emerald-100/90">
+                      /YOURSTORE/home
+                    </span>
+                  </div>
+
+                  <div className="space-y-3 p-4">
+                    <div className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-[#f6fbf9] p-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+                          <Store className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-extrabold text-slate-900">
+                            DEMO MEDICAL STORE
+                          </p>
+                          <p className="truncate font-mono text-[11px] font-bold text-emerald-700">
+                            Lic: UP-XX-20B/21B-2026-0001
+                          </p>
+                          <p className="truncate text-[10px] text-slate-500">
+                            Pharmacist: Demo Pharmacist • UPPC/DEMO/000123
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xs">
+                        <QrCode className="h-7 w-7" />
+                      </span>
+                    </div>
+
+                    <div className="overflow-hidden rounded-xl border border-slate-200/80 text-[11px]">
+                      <div className="grid grid-cols-4 bg-slate-50 px-3 py-2 font-extrabold text-slate-700">
+                        <span className="col-span-2">Brand / Generic</span>
+                        <span className="text-right">PTR</span>
+                        <span className="text-right">PTC</span>
+                      </div>
+                      <div className="divide-y divide-slate-100 bg-white">
+                        <div className="grid grid-cols-4 items-center px-3 py-2">
+                          <span className="col-span-2 font-bold text-slate-800">
+                            Augmentin 625 Duo
+                          </span>
+                          <span className="text-right font-mono text-slate-500">
+                            ₹162.40
+                          </span>
+                          <span className="text-right font-mono font-extrabold text-emerald-700">
+                            ₹201.71
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-4 items-center px-3 py-2">
+                          <span className="col-span-2 font-bold text-slate-800">
+                            Dolo 650 Tablet
+                          </span>
+                          <span className="text-right font-mono text-slate-500">
+                            ₹26.80
+                          </span>
+                          <span className="text-right font-mono font-extrabold text-emerald-700">
+                            ₹33.76
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-0.5 text-[11px] font-semibold">
+                      <span className="inline-flex items-center gap-1.5 text-slate-500">
+                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+                        <span>Zero-login patient QR access</span>
+                      </span>
+                      <Link
+                        to="/DEMOMEDICALSTORE/home"
+                        className="font-bold text-emerald-700 hover:underline"
+                      >
+                        Try Demo Store →
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Trust Highlights Strip */}
+        <section className="border-y border-slate-200/80 bg-white">
+          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-4 px-4 py-4 sm:px-6 lg:grid-cols-4 lg:px-8">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                <Zap className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-xs font-extrabold text-slate-900">
+                  Quick &amp; Easy Registration
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Get started in minutes
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                <ShieldCheck className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-xs font-extrabold text-slate-900">
+                  100% UPFSDA Compliant
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  As per latest guidelines
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                <Lock className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-xs font-extrabold text-slate-900">
+                  Secure &amp; Reliable
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Your data is safe with us
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                <Headphones className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-xs font-extrabold text-slate-900">
+                  Dedicated Support
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Always here to help
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4 & 5. Public Pharmacy Directory + Mandatory Compliance Checklist (Soft Mint Wave Stage) */}
+        <div className="relative overflow-hidden bg-gradient-to-b from-[#eafaf3] via-[#f5fcf9] to-white">
+          {/* Subtle decorative dotted grid accents matching UI mockup */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-28 right-6 hidden h-16 w-20 opacity-35 lg:block"
+            style={{
+              backgroundImage:
+                "radial-gradient(circle, #10b981 2px, transparent 2px)",
+              backgroundSize: "12px 12px",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-10 left-6 hidden h-16 w-20 opacity-35 lg:block"
+            style={{
+              backgroundImage:
+                "radial-gradient(circle, #10b981 2px, transparent 2px)",
+              backgroundSize: "12px 12px",
+            }}
+          />
+
+          {/* Decorative mint wave along bottom edge */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1440 120"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute right-0 bottom-0 left-0 h-14 w-full text-emerald-500/15 sm:h-20"
+          >
+            <path
+              fill="currentColor"
+              d="M0,75 C280,15 580,120 920,55 C1180,5 1340,70 1440,35 L1440,120 L0,120 Z"
+            />
+          </svg>
+
+          {/* 4. Public Pharmacy Directory Bar (For Customers & Drug Inspectors) */}
+          <section
+            id="directory"
+            className="relative z-10 mx-auto max-w-7xl px-4 pt-8 pb-6 sm:px-6 lg:px-8 lg:pt-10"
+          >
+            <div className="relative flex items-center justify-center">
+              {/* Decorative Pharmacy Illustration on left on large screens */}
+              <div className="pointer-events-none mr-4 hidden w-44 shrink-0 select-none xl:block">
+                <img
+                  src="/images/hero-pharmacy-standee.jpg"
+                  alt=""
+                  aria-hidden="true"
+                  className="h-auto w-full object-contain mix-blend-multiply [mask-image:radial-gradient(ellipse_at_center,black_60%,transparent_96%)]"
+                />
+              </div>
+
+              {/* Pill-shaped Search Header Bar */}
+              <div className="w-full max-w-5xl rounded-3xl border border-emerald-200/80 bg-gradient-to-r from-[#dcf7eb] via-[#e8faf2] to-[#d5f4e6] p-4 shadow-sm sm:rounded-full sm:px-6 sm:py-3.5">
+                <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex items-center gap-3.5">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-white text-emerald-700 shadow-xs">
+                      <Store className="h-6 w-6" />
+                    </span>
+                    <div>
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 sm:text-[11px]">
+                        Public Pharmacy Directory (For Customers &amp; Drug
+                        Inspectors)
+                      </p>
+                      <h2 className="mt-0.5 text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+                        Find a Registered Pharmacy
+                      </h2>
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={handleDirectorySearchSubmit}
+                    className="flex w-full items-center rounded-full border border-emerald-200/90 bg-white p-1 shadow-xs lg:max-w-md"
+                  >
+                    <div className="relative flex-1">
+                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-emerald-700" />
+                      <input
+                        type="text"
+                        value={directoryQuery}
+                        onChange={(e) => setDirectoryQuery(e.target.value)}
+                        placeholder="Search Store Name, City, or License"
+                        aria-label="Search Store Name, City, or License"
+                        className="w-full rounded-full bg-transparent py-2 pr-8 pl-10 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
+                      />
+                      {directoryQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setDirectoryQuery("")}
+                          aria-label="Clear search"
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-emerald-800 sm:text-sm"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Search</span>
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </div>
+
+            {/* Directory Results Cards */}
+            <div id="directory-results" className="mx-auto mt-6 max-w-4xl">
+              {loadingDirectory ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {[1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="h-32 animate-pulse rounded-2xl border border-emerald-100 bg-white"
+                    />
+                  ))}
+                </div>
+              ) : filteredStores.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-emerald-200 bg-white/90 p-6 text-center text-xs text-slate-500 shadow-2xs">
+                  {stores.length === 0 ? (
+                    <>
+                      No pharmacies registered in your database yet.{" "}
+                      <Link
+                        to="/register"
+                        className="font-bold text-emerald-700 underline"
+                      >
+                        Register your pharmacy
+                      </Link>{" "}
+                      or{" "}
+                      <Link
+                        to="/DEMOMEDICALSTORE/home"
+                        className="font-bold text-emerald-700 underline"
+                      >
+                        open the live store demo
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    `No registered pharmacy matched "${directoryQuery}".`
+                  )}
+                </div>
+              ) : (
+                <div
+                  className={`grid grid-cols-1 gap-4 ${
+                    filteredStores.length === 1
+                      ? "mx-auto max-w-md"
+                      : filteredStores.length === 2
+                      ? "md:grid-cols-2"
+                      : "md:grid-cols-2 lg:grid-cols-3"
+                  }`}
+                >
+                  {filteredStores.map((s) => (
+                    <Link
+                      key={s.id}
+                      to={`/${s.slug}/home`}
+                      className="group flex flex-col justify-between rounded-2xl border border-emerald-200/70 border-b-[3px] border-b-emerald-500/80 bg-white p-5 shadow-md shadow-emerald-950/5 transition-all hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-lg"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-3 py-1 font-mono text-[11px] font-bold text-emerald-800">
+                            <Store className="h-3.5 w-3.5 text-emerald-700" />
+                            <span>/{s.slug}/home</span>
+                          </span>
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-100 bg-emerald-50 text-emerald-700 transition-colors group-hover:bg-emerald-700 group-hover:text-white">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </span>
+                        </div>
+
+                        <h3 className="mt-3 text-base font-extrabold tracking-tight text-slate-900 group-hover:text-emerald-800">
+                          {s.pharmacyName}
+                        </h3>
+
+                        {s.drugLicenseNumber && (
+                          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                            <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                            <span>Lic:</span>
+                            <span className="font-mono text-slate-900">
+                              {s.drugLicenseNumber}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+
+                      <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-slate-500">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        <span className="line-clamp-2">{s.premisesAddress}</span>
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 5. Mandatory Compliance Checklist */}
+          <section
+            id="features"
+            className="relative z-10 mx-auto max-w-7xl px-4 pt-6 pb-12 sm:px-6 lg:px-8"
+          >
+            <div className="mb-7 text-center">
+              <div className="mx-auto flex max-w-xl items-center justify-center gap-3">
+                <span className="h-px flex-1 bg-emerald-200" />
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  <span>Mandatory Compliance Checklist</span>
+                </span>
+                <span className="h-px flex-1 bg-emerald-200" />
+              </div>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
+                Why Every Retail &amp; Hospital Pharmacy Needs This
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              {/* Checklist Card 1 */}
+              <div className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 shadow-md shadow-emerald-950/5 transition-all hover:-translate-y-0.5 hover:border-emerald-300">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70">
+                      <Globe className="h-5 w-5" />
+                    </span>
+                    <h3 className="text-sm font-extrabold leading-snug text-slate-900 sm:text-base">
+                      1. Public Website — Permanent URL &amp; Counter QR
+                    </h3>
+                  </div>
+                  <Link
+                    to="/DEMOMEDICALSTORE/home"
+                    aria-label="Preview Public Website"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition-colors group-hover:bg-emerald-700 group-hover:text-white"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+
+                <p className="mt-3.5 text-xs leading-relaxed text-slate-600">
+                  Get a dedicated public link (e.g.{" "}
+                  <code className="font-mono font-semibold text-emerald-800">
+                    /YOURSTORE/home
+                  </code>
+                  ) that any patient or drug inspector can open instantly by
+                  scanning your counter QR code—no app or login required.
+                </p>
+              </div>
+
+              {/* Checklist Card 2 */}
+              <div className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 shadow-md shadow-emerald-950/5 transition-all hover:-translate-y-0.5 hover:border-emerald-300">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-700 ring-1 ring-teal-200/70">
+                      <UserCheck className="h-5 w-5" />
+                    </span>
+                    <h3 className="text-sm font-extrabold leading-snug text-slate-900 sm:text-base">
+                      2. Pharmacist &amp; License Display with Photo
+                    </h3>
+                  </div>
+                  <Link
+                    to="/register"
+                    aria-label="Register License & Pharmacist"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition-colors group-hover:bg-emerald-700 group-hover:text-white"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+
+                <p className="mt-3.5 text-xs leading-relaxed text-slate-600">
+                  Prominently displays Form 20B/21B Drug License number, license
+                  holder name, premises address, and the appointed Registered
+                  Pharmacist&apos;s photo and UP State Pharmacy Council Reg. No.
+                </p>
+              </div>
+
+              {/* Checklist Card 3 */}
+              <div className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 shadow-md shadow-emerald-950/5 transition-all hover:-translate-y-0.5 hover:border-emerald-300">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700 ring-1 ring-sky-200/70">
+                      <FileSpreadsheet className="h-5 w-5" />
+                    </span>
+                    <h3 className="text-sm font-extrabold leading-snug text-slate-900 sm:text-base">
+                      3. PTR / PTC &amp; Weekly Stock CSV 1-Click Upload
+                    </h3>
+                  </div>
+                  <a
+                    href="#how-it-works"
+                    aria-label="See How CSV Upload Works"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition-colors group-hover:bg-emerald-700 group-hover:text-white"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </a>
+                </div>
+
+                <p className="mt-3.5 text-xs leading-relaxed text-slate-600">
+                  Publish your 5-column medicine ledger (Manufacturer, Brand,
+                  Generic Salt, PTR, PTC) and live stock status with automatic
+                  weekly IST compliance timestamping.
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* 6. How It Works (3 Simple Steps) */}
+        <section
+          id="how-it-works"
+          className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10"
+        >
+          <div className="rounded-3xl border border-emerald-950/15 bg-gradient-to-r from-[#08382c] via-[#0d4a3a] to-[#0f5b46] p-6 text-white shadow-sm sm:p-8">
+            <div className="mb-6 text-center">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                How It Works
+              </p>
+              <h2 className="mt-1 text-xl font-extrabold sm:text-2xl">
+                Go Live in 3 Simple Steps
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-5">
+                <div className="flex items-center justify-between">
+                  <span className="rounded-lg bg-emerald-400 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+                    Step 1
+                  </span>
+                  <ShieldCheck className="h-5 w-5 text-emerald-300" />
+                </div>
+                <h3 className="mt-3 text-base font-extrabold">
+                  Enter License &amp; Pharmacist
+                </h3>
+                <p className="mt-1.5 text-xs text-emerald-100/85">
+                  Sign up with your pharmacy name, Drug License number, and
+                  appointed pharmacist registration &amp; photo.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-5">
+                <div className="flex items-center justify-between">
+                  <span className="rounded-lg bg-emerald-400 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+                    Step 2
+                  </span>
+                  <FileSpreadsheet className="h-5 w-5 text-emerald-300" />
+                </div>
+                <h3 className="mt-3 text-base font-extrabold">
+                  Upload Stock CSV
+                </h3>
+                <p className="mt-1.5 text-xs text-emerald-100/85">
+                  Import your weekly stock &amp; PTR/PTC price sheet via CSV or
+                  add medicines right from Store Admin.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/15 bg-white/10 p-5">
+                <div className="flex items-center justify-between">
+                  <span className="rounded-lg bg-emerald-400 px-2.5 py-1 text-xs font-extrabold text-slate-950">
+                    Step 3
+                  </span>
+                  <Printer className="h-5 w-5 text-emerald-300" />
+                </div>
+                <h3 className="mt-3 text-base font-extrabold">
+                  Print Counter QR
+                </h3>
+                <p className="mt-1.5 text-xs text-emerald-100/85">
+                  Print your bilingual A4/A5 UPFSDA counter QR standee directly
+                  from Admin and display it at billing.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 7. Simple Annual Pricing */}
+        <section
+          id="pricing"
+          className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12"
+        >
+          <div className="mb-7 text-center">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+              Simple Annual Pricing
+            </p>
+            <h2 className="mt-1 text-xl font-extrabold text-slate-900 sm:text-2xl">
+              Transparent Plans for Retail &amp; Hospital Pharmacies
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {/* Retail Pharmacy Plan */}
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                  Retail Pharmacy Plan
+                </p>
+                <div className="mt-3 flex items-baseline gap-1">
+                  <span className="text-3xl font-extrabold text-slate-950">
+                    ₹1,499
+                  </span>
+                  <span className="text-sm font-semibold text-slate-500">
+                    / Year
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-600">
+                  Ideal for standalone retail medical stores &amp; chemists.
+                </p>
+
+                <ul className="mt-6 space-y-3 text-sm font-medium text-slate-700">
+                  <li className="flex items-center gap-2.5">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>Public Compliance Website</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>Pharmacist Photo &amp; License</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>Weekly Stock Updates</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>Printable Counter QR Poster</span>
+                  </li>
+                </ul>
+              </div>
+
+              <Link
+                to="/register?plan=retail"
+                className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-700 bg-emerald-50 px-5 py-3 text-sm font-extrabold text-emerald-900 transition-colors hover:bg-emerald-700 hover:text-white"
+              >
+                <span>Get Started</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            {/* Hospital / In-Patient Plan */}
+            <div className="relative flex flex-col justify-between rounded-3xl border-2 border-emerald-700 bg-white p-6 shadow-md sm:p-8">
+              <span className="absolute -top-3 right-6 rounded-full bg-emerald-700 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                Most Popular for Hospitals
+              </span>
+
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                  Hospital / In-Patient Plan
+                </p>
+                <div className="mt-3 flex items-baseline gap-1">
+                  <span className="text-3xl font-extrabold text-slate-950">
+                    ₹2,999
+                  </span>
+                  <span className="text-sm font-semibold text-slate-500">
+                    / Year
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-600">
+                  Built for nursing homes, multispeciality &amp; IPD pharmacies.
+                </p>
+
+                <ul className="mt-6 space-y-3 text-sm font-medium text-slate-700">
+                  <li className="flex items-center gap-2.5">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>Everything in Retail +</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>Unlimited PTR/PTC Catalog</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>Marg/Busy Excel Bulk Import</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>WhatsApp Weekly Reminders</span>
+                  </li>
+                </ul>
+              </div>
+
+              <Link
+                to="/register?plan=hospital"
+                className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-extrabold text-white shadow-xs transition-colors hover:bg-emerald-800"
+              >
+                <span>Get Started</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* 8. Full SaaS Footer Section */}
+      <footer className="relative overflow-hidden bg-gradient-to-br from-[#062920] via-[#09392d] to-[#0c4a3a] text-emerald-100">
+        {/* Subtle decorative wave at top of footer */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1440 70"
+          preserveAspectRatio="none"
+          className="block h-8 w-full text-[#f6faf8] sm:h-12"
+        >
+          <path
+            fill="currentColor"
+            d="M0,0 L1440,0 L1440,25 C1120,65 760,5 420,45 C220,65 80,40 0,20 Z"
+          />
+        </svg>
+
+        <div className="mx-auto max-w-7xl px-4 pt-6 pb-10 sm:px-6 lg:px-8">
+          {/* Pre-Footer Quick Action Banner */}
+          <div className="mb-10 flex flex-col items-start justify-between gap-4 rounded-3xl border border-emerald-400/20 bg-white/10 p-6 backdrop-blur-xs md:flex-row md:items-center">
+            <div className="space-y-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+                UPFSDA Order Dated 01/10/2026
+              </p>
+              <h2 className="text-lg font-extrabold text-white sm:text-xl">
+                Ready to Launch Your Pharmacy&apos;s Public QR Portal?
+              </h2>
+              <p className="text-xs text-emerald-100/80">
+                Go live in 5 minutes with Drug License display, Pharmacist
+                photo, weekly PTR/PTC list, and printable standee.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                to="/register"
+                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs transition-colors hover:bg-emerald-300"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Register Pharmacy</span>
+              </Link>
+              <Link
+                to="/DEMOMEDICALSTORE/home"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/20"
+              >
+                <span>View Live Demo</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          {/* 4-Column Footer Grid */}
+          <div className="grid grid-cols-1 gap-8 border-b border-white/10 pb-10 sm:grid-cols-2 lg:grid-cols-12">
+            {/* Brand Column */}
+            <div className="space-y-4 lg:col-span-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-xs">
+                  <svg viewBox="0 0 40 40" className="h-6 w-6" aria-hidden="true">
+                    <rect
+                      x="16.5"
+                      y="7"
+                      width="7"
+                      height="26"
+                      rx="2.5"
+                      fill="#ffffff"
+                    />
+                    <rect
+                      x="7"
+                      y="16.5"
+                      width="26"
+                      height="7"
+                      rx="2.5"
+                      fill="#ffffff"
+                    />
+                  </svg>
+                </span>
+                <div>
+                  <div className="text-base font-extrabold tracking-tight text-white">
+                    MedDisclose <span className="text-emerald-300">UP</span>
+                  </div>
+                  <div className="text-[11px] font-medium text-emerald-200/80">
+                    UPFSDA Compliance Portal
+                  </div>
+                </div>
+              </div>
+
+              <p className="max-w-xs text-xs leading-relaxed text-emerald-100/80">
+                Dedicated self-disclosure website and counter QR platform built
+                for retail medical stores and hospital in-patient pharmacies
+                across Uttar Pradesh.
+              </p>
+
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-950/60 px-3 py-1 text-[11px] font-bold text-emerald-200">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                <span>UP FDA Order Dated 01/10/2026</span>
+              </div>
+            </div>
+
+            {/* Platform Links */}
+            <div className="space-y-3 lg:col-span-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+                Platform
+              </h3>
+              <ul className="space-y-2 text-xs text-emerald-100/80">
+                <li>
+                  <a href="#top" className="hover:text-emerald-300">
+                    Home
+                  </a>
+                </li>
+                <li>
+                  <a href="#features" className="hover:text-emerald-300">
+                    Compliance Features
+                  </a>
+                </li>
+                <li>
+                  <a href="#how-it-works" className="hover:text-emerald-300">
+                    How It Works
+                  </a>
+                </li>
+                <li>
+                  <a href="#pricing" className="hover:text-emerald-300">
+                    Annual Pricing
+                  </a>
+                </li>
+                <li>
+                  <a href="#directory" className="hover:text-emerald-300">
+                    Pharmacy Directory
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Portals */}
+            <div className="space-y-3 lg:col-span-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+                Pharmacies &amp; Inspectors
+              </h3>
+              <ul className="space-y-2 text-xs text-emerald-100/80">
+                <li>
+                  <Link to="/register" className="hover:text-emerald-300">
+                    Register Your Pharmacy
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/login" className="hover:text-emerald-300">
+                    Store Admin Login
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/DEMOMEDICALSTORE/home"
+                    className="hover:text-emerald-300"
+                  >
+                    Demo Retail Store (/DEMOMEDICALSTORE)
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/DEMOHOSPITALPHARMACY/home"
+                    className="hover:text-emerald-300"
+                  >
+                    Demo Hospital Store (/DEMOHOSPITALPHARMACY)
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Support & Contact */}
+            <div className="space-y-3 lg:col-span-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+                Support &amp; Compliance
+              </h3>
+              <ul className="space-y-2.5 text-xs text-emerald-100/85">
+                <li className="flex items-center gap-2">
+                  <Mail className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                  <a
+                    href="mailto:support@meddiscloseup.in"
+                    className="hover:text-emerald-300"
+                  >
+                    support@meddiscloseup.in
+                  </a>
+                </li>
+                <li className="flex items-center gap-2">
+                  <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                  <button
+                    type="button"
+                    onClick={() => setInfoModal("support")}
+                    className="text-left font-semibold hover:text-emerald-300"
+                  >
+                    WhatsApp Onboarding Support
+                  </button>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                  <span>Mon–Sat, 09:00 AM – 07:00 PM IST</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Bottom Legal Bar */}
+          <div className="flex flex-col items-center justify-between gap-3 pt-6 text-[11px] text-emerald-200/75 sm:flex-row">
+            <p>
+              © {new Date().getFullYear()} MedDisclose UP. Public Self-Disclosure
+              Portal for Pharmacies &amp; Hospitals.
+            </p>
+            <div className="flex flex-wrap items-center gap-5 font-semibold">
+              <button
+                type="button"
+                onClick={() => setInfoModal("terms")}
+                className="hover:text-white"
+              >
+                Terms of Service
+              </button>
+              <button
+                type="button"
+                onClick={() => setInfoModal("privacy")}
+                className="hover:text-white"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => setInfoModal("order")}
+                className="font-bold text-emerald-300 hover:underline"
+              >
+                UPFSDA Order Ref (01/10/2026)
+              </button>
+            </div>
+          </div>
+        </div>
+      </footer>
+
+      {/* Footer Info Modal */}
+      {infoModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-extrabold text-slate-900">
+                {infoModal === "support" &&
+                  "Contact & WhatsApp Onboarding Support"}
+                {infoModal === "terms" && "Terms of Service"}
+                {infoModal === "privacy" && "Privacy Policy"}
+                {infoModal === "order" && "UPFSDA Order Reference (01/10/2026)"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInfoModal(null)}
+                aria-label="Close modal"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2 text-xs leading-relaxed text-slate-600">
+              {infoModal === "support" && (
+                <>
+                  <p>
+                    Need help uploading your Marg/Busy CSV or setting up your
+                    counter QR standee?
+                  </p>
+                  <p className="font-bold text-slate-900">
+                    Email: support@meddiscloseup.in
+                  </p>
+                  <p className="font-bold text-emerald-700">
+                    WhatsApp Support Hours: Mon–Sat, 09:00 AM – 07:00 PM IST
+                  </p>
+                </>
+              )}
+              {infoModal === "terms" && (
+                <p>
+                  Pharmacies and hospital stores are solely responsible for the
+                  accuracy of their Drug License numbers, appointed Pharmacist
+                  registration details, PTR/PTC pricing, and weekly stock
+                  updates published on MedDisclose UP.
+                </p>
+              )}
+              {infoModal === "privacy" && (
+                <p>
+                  Public store disclosure pages display statutory pharmacy
+                  information and medicine catalogs without requiring patient
+                  login. Prescription uploads and counter orders are shared
+                  exclusively with the selected pharmacy.
+                </p>
+              )}
+              {infoModal === "order" && (
+                <p>
+                  Built in alignment with the Uttar Pradesh Food Safety &amp;
+                  Drug Administration (UPFSDA) directive dated 01/10/2026
+                  requiring retail &amp; hospital pharmacies to display Drug
+                  License details, pharmacist photo &amp; registration, weekly
+                  stock, and PTR/PTC price lists via a public QR-accessible
+                  portal.
+                </p>
+              )}
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setInfoModal(null)}
+                className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

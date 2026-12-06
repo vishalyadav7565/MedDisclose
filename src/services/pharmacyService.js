@@ -1,0 +1,907 @@
+import { djangoFetch, isDjangoApiConfigured } from "../lib/djangoApi";
+import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { INITIAL_STORES } from "../data/sampleData";
+
+export function normalizeSlug(raw) {
+  return String(raw || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, "")
+    .slice(0, 40);
+}
+
+function mapDjangoMedicine(med) {
+  return {
+    id: med.id,
+    manufacturerName: med.manufacturer_name,
+    brandName: med.brand_name,
+    genericName: med.generic_drug_name,
+    category: med.category || "All Medicines",
+    ptr: Number(med.ptr_price),
+    ptc: Number(med.ptc_price),
+    stockStatus: med.in_stock ? "Available" : "Out of Stock",
+    updatedAt: med.updated_at,
+  };
+}
+
+function mapDjangoStore(storePayload, medList = []) {
+  const pharm = storePayload.active_pharmacist || {};
+  return {
+    id: storePayload.id,
+    slug: storePayload.slug,
+    pharmacyName: storePayload.name,
+    pharmacyType:
+      storePayload.pharmacy_type === "HOSPITAL"
+        ? "Hospital / In-Patient Pharmacy"
+        : "Retail Medical Store",
+    pharmacyTypeCode: storePayload.pharmacy_type,
+    drugLicenseNumber: storePayload.license_no,
+    licenseHolderName: storePayload.license_holder_name,
+    licenseDocumentUrl: storePayload.license_document_url || "",
+    premisesAddress: storePayload.address,
+    pincode: storePayload.pincode || "",
+    district: storePayload.district || "",
+    state: storePayload.state || "Uttar Pradesh",
+    phone: storePayload.phone,
+    email: storePayload.email || "",
+    timings: storePayload.opening_hours || "9:00 AM - 10:00 PM",
+    fsdaOrderRef: "UP FDA Order Dated 01/10/2026",
+    qrCodeUrl: storePayload.qr_code_url || "",
+    lastUpdated: storePayload.last_stock_updated_at
+      ? new Date(storePayload.last_stock_updated_at)
+      : new Date(),
+    pharmacist: {
+      name: pharm.name || "Appointed Pharmacist",
+      registrationNumber: pharm.registration_no || "",
+      qualification: pharm.council_name || "UP State Pharmacy Council",
+      verified: true,
+      photoUrl: pharm.photo_url || "",
+      certificateUrl: pharm.certificate_doc_url || "",
+    },
+    medicines: medList.map(mapDjangoMedicine),
+  };
+}
+
+export function mapMedicineRow(row) {
+  return {
+    id: row.id,
+    storeId: row.store_id,
+    manufacturerName: row.manufacturer_name,
+    brandName: row.brand_name,
+    genericName: row.generic_name,
+    category: row.category || "Antibiotics & IV",
+    ptr: Number(row.ptr),
+    ptc: Number(row.ptc),
+    stockStatus: row.stock_status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function mapStoreRow(row, medicineRows = []) {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    slug: row.slug,
+    pharmacyName: row.pharmacy_name,
+    pharmacyType: row.pharmacy_type,
+    drugLicenseNumber: row.drug_license_number,
+    licenseHolderName: row.license_holder_name,
+    licenseDocumentUrl: row.license_document_url || "",
+    premisesAddress: row.premises_address,
+    phone: row.phone,
+    email: row.email || "",
+    timings: row.timings,
+    fsdaOrderRef: row.fsda_order_ref,
+    lastUpdated: row.last_stock_updated_at
+      ? new Date(row.last_stock_updated_at)
+      : new Date(row.updated_at || Date.now()),
+    pharmacist: {
+      name: row.pharmacist_name,
+      registrationNumber: row.pharmacist_reg_no,
+      qualification: row.pharmacist_qualification,
+      verified: Boolean(row.pharmacist_verified),
+      photoUrl: row.pharmacist_photo_url || "",
+      certificateUrl: row.pharmacist_certificate_url || "",
+    },
+    medicines: medicineRows.map(mapMedicineRow),
+  };
+}
+
+function mapStoreInputToColumns(data) {
+  const cols = {};
+  if (data.slug !== undefined) cols.slug = normalizeSlug(data.slug);
+  if (data.pharmacyName !== undefined) cols.pharmacy_name = data.pharmacyName.trim();
+  if (data.pharmacyType !== undefined) cols.pharmacy_type = data.pharmacyType.trim();
+  if (data.drugLicenseNumber !== undefined)
+    cols.drug_license_number = data.drugLicenseNumber.trim();
+  if (data.licenseHolderName !== undefined)
+    cols.license_holder_name = data.licenseHolderName.trim();
+  if (data.licenseDocumentUrl !== undefined)
+    cols.license_document_url = data.licenseDocumentUrl;
+  if (data.premisesAddress !== undefined)
+    cols.premises_address = data.premisesAddress.trim();
+  if (data.phone !== undefined) cols.phone = data.phone.trim();
+  if (data.email !== undefined) cols.email = data.email.trim();
+  if (data.timings !== undefined) cols.timings = data.timings.trim();
+  if (data.fsdaOrderRef !== undefined) cols.fsda_order_ref = data.fsdaOrderRef.trim();
+  if (data.pharmacistName !== undefined)
+    cols.pharmacist_name = data.pharmacistName.trim();
+  if (data.pharmacistRegNo !== undefined)
+    cols.pharmacist_reg_no = data.pharmacistRegNo.trim();
+  if (data.pharmacistQualification !== undefined)
+    cols.pharmacist_qualification = data.pharmacistQualification.trim();
+  if (data.pharmacistPhotoUrl !== undefined)
+    cols.pharmacist_photo_url = data.pharmacistPhotoUrl;
+  if (data.pharmacistCertificateUrl !== undefined)
+    cols.pharmacist_certificate_url = data.pharmacistCertificateUrl;
+  if (data.pharmacistVerified !== undefined)
+    cols.pharmacist_verified = Boolean(data.pharmacistVerified);
+  return cols;
+}
+
+// ---------------------------------------------------------------------------
+// Email OTP & Registration Helpers
+// ---------------------------------------------------------------------------
+
+const PREVIEW_OTP_STORAGE_KEY = "meddisclose_preview_email_otp";
+
+export async function sendRegistrationEmailOtp(email) {
+  const cleanEmail = email.trim().toLowerCase();
+
+  if (isDjangoApiConfigured) {
+    return djangoFetch("/api/auth/send-email-otp/", {
+      method: "POST",
+      body: { email: cleanEmail },
+    });
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: { shouldCreateUser: true },
+    });
+    if (error) throw error;
+    return { detail: `Verification OTP sent to ${cleanEmail}.` };
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  if (typeof window !== "undefined") {
+    sessionStorage.setItem(
+      PREVIEW_OTP_STORAGE_KEY,
+      JSON.stringify({ email: cleanEmail, code, expiresAt: Date.now() + 600000 })
+    );
+  }
+  return {
+    detail: `Preview OTP generated for ${cleanEmail}.`,
+    dev_otp: code,
+  };
+}
+
+export async function verifyRegistrationEmailOtp(email, otp) {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanOtp = otp.trim();
+
+  if (isDjangoApiConfigured) {
+    return djangoFetch("/api/auth/verify-email-otp/", {
+      method: "POST",
+      body: { email: cleanEmail, otp: cleanOtp },
+    });
+  }
+
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanOtp,
+      type: "email",
+    });
+    if (error) throw error;
+    return { verified: true, session: data.session, user: data.user };
+  }
+
+  if (typeof window !== "undefined") {
+    const raw = sessionStorage.getItem(PREVIEW_OTP_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (
+      parsed &&
+      parsed.email === cleanEmail &&
+      parsed.code === cleanOtp &&
+      Date.now() <= parsed.expiresAt
+    ) {
+      return { verified: true };
+    }
+  }
+  throw new Error("Invalid or expired preview OTP.");
+}
+
+export async function registerPharmacyWithDjango(payload) {
+  const fd = new FormData();
+  fd.append("email", payload.email.trim().toLowerCase());
+  fd.append("email_otp", (payload.emailOtp || "").trim());
+  fd.append("password", payload.password);
+  fd.append("name", payload.pharmacyName.trim());
+  if (payload.slug) fd.append("slug", normalizeSlug(payload.slug));
+  fd.append("pharmacy_type", payload.pharmacyTypeCode || "RETAIL");
+  fd.append("license_no", payload.drugLicenseNumber.trim());
+  fd.append("license_holder_name", payload.licenseHolderName.trim());
+  fd.append("address", payload.premisesAddress.trim());
+  fd.append("pincode", (payload.pincode || "").trim());
+  fd.append("district", (payload.district || "Lucknow").trim());
+  fd.append("state", (payload.state || "Uttar Pradesh").trim());
+  fd.append("phone", payload.phone.trim());
+  fd.append("opening_hours", (payload.timings || "9:00 AM - 10:00 PM").trim());
+  fd.append("plan_type", payload.planType || "TRIAL");
+  fd.append("pharmacist_name", payload.pharmacistName.trim());
+  fd.append("pharmacist_registration_no", payload.pharmacistRegNo.trim());
+  fd.append(
+    "pharmacist_council_name",
+    (payload.pharmacistQualification || "UP State Pharmacy Council").trim()
+  );
+
+  if (payload.licenseDocumentFile) {
+    fd.append("license_document", payload.licenseDocumentFile);
+  }
+  if (payload.pharmacistPhotoFile) {
+    fd.append("pharmacist_photo", payload.pharmacistPhotoFile);
+  }
+  if (payload.pharmacistCertificateFile) {
+    fd.append("pharmacist_certificate_doc", payload.pharmacistCertificateFile);
+  }
+
+  return djangoFetch("/api/auth/register-pharmacy/", {
+    method: "POST",
+    body: fd,
+  });
+}
+
+async function uploadToSupabaseAssets(folder, file) {
+  if (!file || !supabase) return "";
+  const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage
+    .from("pharmacy-assets")
+    .upload(path, file, { upsert: true });
+  if (error) throw error;
+  const { data } = supabase.storage.from("pharmacy-assets").getPublicUrl(path);
+  return data.publicUrl;
+}
+
+// ---------------------------------------------------------------------------
+// Public Directory & Store Endpoints
+// ---------------------------------------------------------------------------
+
+export async function fetchPublicStoreDirectory() {
+  if (isDjangoApiConfigured) {
+    const data = await djangoFetch("/api/public/directory/?page_size=50");
+    const rows = Array.isArray(data) ? data : data?.results || [];
+    return rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      pharmacyName: row.name,
+      pharmacyType:
+        row.pharmacy_type === "HOSPITAL"
+          ? "Hospital / In-Patient Pharmacy"
+          : "Retail Medical Store",
+      drugLicenseNumber: row.license_no,
+      premisesAddress: row.address,
+      district: row.district,
+      pharmacistName: row.pharmacist_name || "",
+      isDemoFallback: false,
+    }));
+  }
+
+  if (!isSupabaseConfigured) {
+    return INITIAL_STORES.map((s) => ({
+      id: s.id,
+      slug: s.slug,
+      pharmacyName: s.pharmacyName,
+      pharmacyType: s.pharmacyType,
+      drugLicenseNumber: s.drugLicenseNumber,
+      premisesAddress: s.premisesAddress,
+      pharmacistName: s.pharmacist.name,
+      isDemoFallback: true,
+    }));
+  }
+
+  const { data, error } = await supabase
+    .from("stores")
+    .select(
+      "id, slug, pharmacy_name, pharmacy_type, drug_license_number, premises_address, pharmacist_name"
+    )
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) throw error;
+  return (data || []).map((row) => ({
+    id: row.id,
+    slug: row.slug,
+    pharmacyName: row.pharmacy_name,
+    pharmacyType: row.pharmacy_type,
+    drugLicenseNumber: row.drug_license_number,
+    premisesAddress: row.premises_address,
+    pharmacistName: row.pharmacist_name,
+    isDemoFallback: false,
+  }));
+}
+
+export async function fetchPublicStoreBySlug(rawSlug) {
+  const cleanSlug = normalizeSlug(rawSlug);
+  if (!cleanSlug) return null;
+
+  if (isDjangoApiConfigured) {
+    try {
+      const storePayload = await djangoFetch(`/api/public/store/${cleanSlug}/`);
+      const medsPayload = await djangoFetch(
+        `/api/public/store/${cleanSlug}/medicines/?page_size=500`
+      );
+      const medRows = Array.isArray(medsPayload)
+        ? medsPayload
+        : medsPayload?.results || [];
+      return { ...mapDjangoStore(storePayload, medRows), isDemoFallback: false };
+    } catch {
+      return null;
+    }
+  }
+
+  if (!isSupabaseConfigured) {
+    const fallback = INITIAL_STORES.find(
+      (s) => s.slug.toUpperCase() === cleanSlug
+    );
+    if (!fallback) return null;
+    return { ...fallback, lastUpdated: new Date(), isDemoFallback: true };
+  }
+
+  const { data: storeRow, error: storeErr } = await supabase
+    .from("stores")
+    .select("*")
+    .eq("slug", cleanSlug)
+    .maybeSingle();
+
+  if (storeErr) throw storeErr;
+  if (!storeRow) return null;
+
+  const { data: medRows, error: medErr } = await supabase
+    .from("medicines")
+    .select("*")
+    .eq("store_id", storeRow.id)
+    .order("created_at", { ascending: false });
+
+  if (medErr) throw medErr;
+  return { ...mapStoreRow(storeRow, medRows || []), isDemoFallback: false };
+}
+
+export async function checkSlugAvailable(rawSlug) {
+  const cleanSlug = normalizeSlug(rawSlug);
+  if (cleanSlug.length < 3) return false;
+
+  if (isDjangoApiConfigured) {
+    const data = await djangoFetch(
+      `/api/public/directory/?search=${encodeURIComponent(cleanSlug)}`
+    );
+    const rows = Array.isArray(data) ? data : data?.results || [];
+    return !rows.some((r) => String(r.slug).toUpperCase() === cleanSlug);
+  }
+
+  if (!isSupabaseConfigured) return true;
+
+  const { data, error } = await supabase
+    .from("stores")
+    .select("id")
+    .eq("slug", cleanSlug)
+    .maybeSingle();
+
+  if (error) throw error;
+  return !data;
+}
+
+// ---------------------------------------------------------------------------
+// Authenticated Store Admin Operations
+// ---------------------------------------------------------------------------
+
+export async function fetchMyStore(userId) {
+  if (isDjangoApiConfigured) {
+    const profile = await djangoFetch("/api/admin/pharmacy/profile/", {
+      auth: true,
+    });
+    const medsPayload = await djangoFetch("/api/admin/medicines/?page_size=500", {
+      auth: true,
+    });
+    const meds = Array.isArray(medsPayload)
+      ? medsPayload
+      : medsPayload?.results || [];
+    return mapDjangoStore(profile, meds);
+  }
+
+  if (!isSupabaseConfigured || !userId) return null;
+
+  const { data: storeRow, error: storeErr } = await supabase
+    .from("stores")
+    .select("*")
+    .eq("owner_id", userId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (storeErr) throw storeErr;
+  if (!storeRow) return null;
+
+  const { data: medRows, error: medErr } = await supabase
+    .from("medicines")
+    .select("*")
+    .eq("store_id", storeRow.id)
+    .order("created_at", { ascending: false });
+
+  if (medErr) throw medErr;
+  return mapStoreRow(storeRow, medRows || []);
+}
+
+export async function createStoreProfile(userId, storeData) {
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured. Add credentials to .env first.");
+  }
+
+  const [licenseDocUrl, pharmPhotoUrl, pharmCertUrl] = await Promise.all([
+    storeData.licenseDocumentFile
+      ? uploadToSupabaseAssets(`licenses/${userId}`, storeData.licenseDocumentFile)
+      : Promise.resolve(storeData.licenseDocumentUrl || ""),
+    storeData.pharmacistPhotoFile
+      ? uploadToSupabaseAssets(`pharmacists/${userId}`, storeData.pharmacistPhotoFile)
+      : Promise.resolve(storeData.pharmacistPhotoUrl || ""),
+    storeData.pharmacistCertificateFile
+      ? uploadToSupabaseAssets(
+          `pharmacist_certs/${userId}`,
+          storeData.pharmacistCertificateFile
+        )
+      : Promise.resolve(storeData.pharmacistCertificateUrl || ""),
+  ]);
+
+  const payload = {
+    owner_id: userId,
+    ...mapStoreInputToColumns({
+      ...storeData,
+      licenseDocumentUrl: licenseDocUrl,
+      pharmacistPhotoUrl: pharmPhotoUrl,
+      pharmacistCertificateUrl: pharmCertUrl,
+    }),
+  };
+
+  const { data, error } = await supabase
+    .from("stores")
+    .insert(payload)
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return mapStoreRow(data, []);
+}
+
+export async function updateStoreProfile(storeId, patch) {
+  if (isDjangoApiConfigured) {
+    const hasFiles = Boolean(
+      patch.licenseDocumentFile ||
+        patch.pharmacistCertificateFile ||
+        patch.pharmacistPhotoFile
+    );
+
+    let body;
+    if (hasFiles) {
+      const fd = new FormData();
+      if (patch.pharmacyName !== undefined) fd.append("name", patch.pharmacyName);
+      if (patch.pharmacyTypeCode !== undefined)
+        fd.append("pharmacy_type", patch.pharmacyTypeCode);
+      if (patch.drugLicenseNumber !== undefined)
+        fd.append("license_no", patch.drugLicenseNumber);
+      if (patch.licenseHolderName !== undefined)
+        fd.append("license_holder_name", patch.licenseHolderName);
+      if (patch.premisesAddress !== undefined)
+        fd.append("address", patch.premisesAddress);
+      if (patch.pincode !== undefined) fd.append("pincode", patch.pincode);
+      if (patch.district !== undefined) fd.append("district", patch.district);
+      if (patch.state !== undefined) fd.append("state", patch.state);
+      if (patch.phone !== undefined) fd.append("phone", patch.phone);
+      if (patch.email !== undefined) fd.append("email", patch.email);
+      if (patch.timings !== undefined) fd.append("opening_hours", patch.timings);
+      if (patch.pharmacistName !== undefined)
+        fd.append("pharmacist_name", patch.pharmacistName);
+      if (patch.pharmacistRegNo !== undefined)
+        fd.append("pharmacist_registration_no", patch.pharmacistRegNo);
+      if (patch.pharmacistQualification !== undefined)
+        fd.append("pharmacist_council_name", patch.pharmacistQualification);
+      if (patch.licenseDocumentFile)
+        fd.append("license_document", patch.licenseDocumentFile);
+      if (patch.pharmacistPhotoFile)
+        fd.append("pharmacist_photo", patch.pharmacistPhotoFile);
+      if (patch.pharmacistCertificateFile)
+        fd.append("pharmacist_certificate_doc", patch.pharmacistCertificateFile);
+      body = fd;
+    } else {
+      body = {};
+      if (patch.pharmacyName !== undefined) body.name = patch.pharmacyName;
+      if (patch.pharmacyTypeCode !== undefined)
+        body.pharmacy_type = patch.pharmacyTypeCode;
+      if (patch.drugLicenseNumber !== undefined)
+        body.license_no = patch.drugLicenseNumber;
+      if (patch.licenseHolderName !== undefined)
+        body.license_holder_name = patch.licenseHolderName;
+      if (patch.premisesAddress !== undefined) body.address = patch.premisesAddress;
+      if (patch.pincode !== undefined) body.pincode = patch.pincode;
+      if (patch.district !== undefined) body.district = patch.district;
+      if (patch.state !== undefined) body.state = patch.state;
+      if (patch.phone !== undefined) body.phone = patch.phone;
+      if (patch.email !== undefined) body.email = patch.email;
+      if (patch.timings !== undefined) body.opening_hours = patch.timings;
+      if (patch.pharmacistName !== undefined)
+        body.pharmacist_name = patch.pharmacistName;
+      if (patch.pharmacistRegNo !== undefined)
+        body.pharmacist_registration_no = patch.pharmacistRegNo;
+      if (patch.pharmacistQualification !== undefined)
+        body.pharmacist_council_name = patch.pharmacistQualification;
+    }
+
+    const updated = await djangoFetch("/api/admin/pharmacy/profile/", {
+      method: "PATCH",
+      auth: true,
+      body,
+    });
+    const pharm = updated.active_pharmacist || {};
+    return {
+      slug: updated.slug,
+      pharmacy_name: updated.name,
+      pharmacy_type:
+        updated.pharmacy_type === "HOSPITAL"
+          ? "Hospital / In-Patient Pharmacy"
+          : "Retail Medical Store",
+      pharmacy_type_code: updated.pharmacy_type,
+      drug_license_number: updated.license_no,
+      license_holder_name: updated.license_holder_name,
+      license_document_url: updated.license_document_url || "",
+      pincode: updated.pincode || "",
+      district: updated.district || "",
+      state: updated.state || "",
+      phone: updated.phone,
+      email: updated.email,
+      timings: updated.opening_hours,
+      premises_address: updated.address,
+      qr_code_url: updated.qr_code_url || "",
+      pharmacist_name: pharm.name || "",
+      pharmacist_reg_no: pharm.registration_no || "",
+      pharmacist_qualification: pharm.council_name || "",
+      pharmacist_photo_url: pharm.photo_url || "",
+      pharmacist_certificate_url: pharm.certificate_doc_url || "",
+    };
+  }
+
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const columns = mapStoreInputToColumns(patch);
+  const { data, error } = await supabase
+    .from("stores")
+    .update(columns)
+    .eq("id", storeId)
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function regenerateStoreQr() {
+  if (!isDjangoApiConfigured) {
+    return null;
+  }
+  const updated = await djangoFetch("/api/admin/pharmacy/regenerate-qr/", {
+    method: "POST",
+    auth: true,
+  });
+  return {
+    qrCodeUrl: updated.qr_code_url || "",
+  };
+}
+
+export async function sendPortalEmailToOwner(email = "") {
+  if (!isDjangoApiConfigured) {
+    return {
+      detail: `Portal & QR links prepared for ${email || "your registered email"}.`,
+    };
+  }
+  return djangoFetch("/api/admin/pharmacy/send-portal-email/", {
+    method: "POST",
+    auth: true,
+    body: email ? { email } : {},
+  });
+}
+
+export async function bulkUploadMedicinesFile(file) {
+  if (!isDjangoApiConfigured) {
+    return null;
+  }
+  const fd = new FormData();
+  fd.append("file", file);
+  return djangoFetch("/api/admin/medicines/bulk-upload/", {
+    method: "POST",
+    auth: true,
+    body: fd,
+  });
+}
+
+export async function uploadPharmacistPhoto(storeId, file) {
+  if (isDjangoApiConfigured) {
+    const fd = new FormData();
+    fd.append("pharmacist_photo", file);
+    const updated = await djangoFetch("/api/admin/pharmacy/profile/", {
+      method: "PATCH",
+      auth: true,
+      body: fd,
+    });
+    return updated?.active_pharmacist?.photo_url || "";
+  }
+
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured.");
+  }
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+  const path = `pharmacists/${storeId}-${Date.now()}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("pharmacy-assets")
+    .upload(path, file, { upsert: true });
+
+  if (uploadError) throw uploadError;
+
+  const { data } = supabase.storage.from("pharmacy-assets").getPublicUrl(path);
+  const publicUrl = data.publicUrl;
+
+  await updateStoreProfile(storeId, { pharmacistPhotoUrl: publicUrl });
+  return publicUrl;
+}
+
+export async function addMedicine(storeId, med) {
+  if (isDjangoApiConfigured) {
+    const created = await djangoFetch("/api/admin/medicines/", {
+      method: "POST",
+      auth: true,
+      body: {
+        manufacturer_name: med.manufacturerName.trim(),
+        brand_name: med.brandName.trim(),
+        generic_drug_name: med.genericName.trim(),
+        category: med.category || "Antibiotics & IV",
+        ptr_price: Number(med.ptr).toFixed(2),
+        ptc_price: Number(med.ptc).toFixed(2),
+        in_stock: (med.stockStatus || "Available") === "Available",
+      },
+    });
+    return mapDjangoMedicine(created);
+  }
+
+  if (!isSupabaseConfigured) throw new Error("Supabase is not configured.");
+
+  const { data, error } = await supabase
+    .from("medicines")
+    .insert({
+      store_id: storeId,
+      manufacturer_name: med.manufacturerName.trim(),
+      brand_name: med.brandName.trim(),
+      generic_name: med.genericName.trim(),
+      category: med.category || "Antibiotics & IV",
+      ptr: Number(med.ptr),
+      ptc: Number(med.ptc),
+      stock_status: med.stockStatus || "Available",
+    })
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return mapMedicineRow(data);
+}
+
+export async function addMedicinesBatch(storeId, batch) {
+  if (isDjangoApiConfigured) {
+    const createdList = [];
+    for (const med of batch) {
+      const created = await addMedicine(storeId, med);
+      createdList.push(created);
+    }
+    return createdList;
+  }
+
+  if (!isSupabaseConfigured) throw new Error("Supabase is not configured.");
+
+  const rows = batch.map((med) => ({
+    store_id: storeId,
+    manufacturer_name: med.manufacturerName.trim(),
+    brand_name: med.brandName.trim(),
+    generic_name: med.genericName.trim(),
+    category: med.category || "Antibiotics & IV",
+    ptr: Number(med.ptr),
+    ptc: Number(med.ptc),
+    stock_status: med.stockStatus || "Available",
+  }));
+
+  const { data, error } = await supabase
+    .from("medicines")
+    .insert(rows)
+    .select("*");
+
+  if (error) throw error;
+  return (data || []).map(mapMedicineRow);
+}
+
+export async function toggleMedicineStock(medId, currentStatus) {
+  const nextBool = currentStatus !== "Available";
+
+  if (isDjangoApiConfigured) {
+    const updated = await djangoFetch(`/api/admin/medicines/${medId}/`, {
+      method: "PATCH",
+      auth: true,
+      body: { in_stock: nextBool },
+    });
+    return mapDjangoMedicine(updated);
+  }
+
+  if (!isSupabaseConfigured) throw new Error("Supabase is not configured.");
+  const nextStatus = nextBool ? "Available" : "Out of Stock";
+
+  const { data, error } = await supabase
+    .from("medicines")
+    .update({ stock_status: nextStatus })
+    .eq("id", medId)
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return mapMedicineRow(data);
+}
+
+export async function updateMedicine(medId, patch) {
+  if (!isSupabaseConfigured) throw new Error("Supabase is not configured.");
+
+  const cols = {};
+  if (patch.manufacturerName !== undefined)
+    cols.manufacturer_name = patch.manufacturerName.trim();
+  if (patch.brandName !== undefined) cols.brand_name = patch.brandName.trim();
+  if (patch.genericName !== undefined)
+    cols.generic_name = patch.genericName.trim();
+  if (patch.category !== undefined) cols.category = patch.category;
+  if (patch.ptr !== undefined) cols.ptr = Number(patch.ptr);
+  if (patch.ptc !== undefined) cols.ptc = Number(patch.ptc);
+  if (patch.stockStatus !== undefined) cols.stock_status = patch.stockStatus;
+
+  const { data, error } = await supabase
+    .from("medicines")
+    .update(cols)
+    .eq("id", medId)
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return mapMedicineRow(data);
+}
+
+export async function deleteMedicine(medId) {
+  if (isDjangoApiConfigured) {
+    await djangoFetch(`/api/admin/medicines/${medId}/`, {
+      method: "DELETE",
+      auth: true,
+    });
+    return;
+  }
+
+  if (!isSupabaseConfigured) throw new Error("Supabase is not configured.");
+  const { error } = await supabase.from("medicines").delete().eq("id", medId);
+  if (error) throw error;
+}
+
+export async function submitPrescriptionRequest({
+  storeId,
+  phone,
+  note,
+  file,
+}) {
+  if (!isSupabaseConfigured) {
+    return { demoSaved: true };
+  }
+
+  let fileUrl = "";
+  let fileName = file?.name || "";
+
+  if (file) {
+    const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+    const path = `prescriptions/${storeId}/${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}.${ext}`;
+    const { error: uploadErr } = await supabase.storage
+      .from("pharmacy-assets")
+      .upload(path, file);
+
+    if (!uploadErr) {
+      const { data } = supabase.storage
+        .from("pharmacy-assets")
+        .getPublicUrl(path);
+      fileUrl = data.publicUrl;
+    }
+  }
+
+  const { error } = await supabase.from("prescription_requests").insert({
+    store_id: storeId,
+    patient_phone: phone.trim(),
+    note: note.trim(),
+    file_name: fileName,
+    file_url: fileUrl,
+  });
+
+  if (error) throw error;
+  return { demoSaved: false };
+}
+
+export async function submitStoreOrder({
+  storeId,
+  customerPhone,
+  items,
+  totalPtc,
+}) {
+  if (!isSupabaseConfigured) {
+    return { demoSaved: true };
+  }
+
+  const { error } = await supabase.from("store_orders").insert({
+    store_id: storeId,
+    customer_phone: (customerPhone || "").trim(),
+    items: items.map((i) => ({
+      id: i.id,
+      brandName: i.brandName,
+      genericName: i.genericName,
+      ptc: i.ptc,
+      qty: i.qty,
+    })),
+    total_ptc: Number(totalPtc),
+  });
+
+  if (error) throw error;
+  return { demoSaved: false };
+}
+
+export async function fetchStoreInbox(storeId) {
+  if (!isSupabaseConfigured) {
+    return { prescriptions: [], orders: [] };
+  }
+
+  const [rxRes, ordRes] = await Promise.all([
+    supabase
+      .from("prescription_requests")
+      .select("*")
+      .eq("store_id", storeId)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("store_orders")
+      .select("*")
+      .eq("store_id", storeId)
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+
+  if (rxRes.error) throw rxRes.error;
+  if (ordRes.error) throw ordRes.error;
+
+  return {
+    prescriptions: rxRes.data || [],
+    orders: ordRes.data || [],
+  };
+}
+
+export async function updatePrescriptionStatus(id, status) {
+  const { error } = await supabase
+    .from("prescription_requests")
+    .update({ status })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function updateOrderStatus(id, status) {
+  const { error } = await supabase
+    .from("store_orders")
+    .update({ status })
+    .eq("id", id);
+  if (error) throw error;
+}

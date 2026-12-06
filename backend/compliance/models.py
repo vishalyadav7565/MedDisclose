@@ -1,0 +1,287 @@
+from datetime import timedelta
+from io import BytesIO
+import re
+
+import qrcode
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.db import models
+from django.utils import timezone
+from django.utils.text import slugify
+
+
+def build_clean_slug(raw_value: str) -> str:
+    """Normalize a pharmacy name or custom slug into a URL-safe store slug."""
+    cleaned = re.sub(r"[^A-Za-z0-9_-]", "", (raw_value or "").strip())
+    if cleaned:
+        return cleaned[:80]
+    fallback = slugify(raw_value or "STORE")
+    return fallback[:80] or "STORE"
+
+
+class Pharmacy(models.Model):
+    """Multi-tenant Pharmacy / Hospital Store profile compliant with UPFSDA Order 01/10/2026."""
+
+    class PharmacyType(models.TextChoices):
+        RETAIL = "RETAIL", "Retail Medical Store"
+        HOSPITAL = "HOSPITAL", "Hospital / In-Patient Pharmacy"
+
+    class PlanType(models.TextChoices):
+        TRIAL = "TRIAL", "Free Trial"
+        RETAIL_ANNUAL = "RETAIL_ANNUAL", "Retail ₹1,499/yr"
+        HOSPITAL_ANNUAL = "HOSPITAL_ANNUAL", "Hospital ₹2,999/yr"
+
+    owner = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="pharmacy",
+    )
+    slug = models.SlugField(
+        max_length=80,
+        unique=True,
+        db_index=True,
+        help_text="Permanent URL slug used in /<slug>/home (immutable after creation).",
+    )
+    name = models.CharField(max_length=255)
+    pharmacy_type = models.CharField(
+        max_length=20,
+        choices=PharmacyType.choices,
+        default=PharmacyType.RETAIL,
+    )
+    license_no = models.CharField(max_length=120, db_index=True)
+    license_holder_name = models.CharField(max_length=255)
+    license_document = models.FileField(
+        upload_to="licenses/",
+        blank=True,
+        null=True,
+    )
+    address = models.TextField()
+    pincode = models.CharField(max_length=10, blank=True, default="", db_index=True)
+    district = models.CharField(max_length=120, db_index=True)
+    state = models.CharField(max_length=120, default="Uttar Pradesh")
+    phone = models.CharField(max_length=30)
+    email = models.EmailField(blank=True)
+    opening_hours = models.CharField(
+        max_length=120,
+        default="9:00 AM - 10:00 PM",
+    )
+    qr_code = models.ImageField(
+        upload_to="qr_codes/",
+        blank=True,
+        null=True,
+    )
+    plan_type = models.CharField(
+        max_length=25,
+        choices=PlanType.choices,
+        default=PlanType.TRIAL,
+    )
+    is_active = models.BooleanField(default=True, db_index=True)
+    last_stock_updated_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Pharmacy"
+        verbose_name_plural = "Pharmacies"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.slug})"
+
+    @property
+    def public_url(self) -> str:
+        base = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+        return f"{base}/{self.slug}/home"
+
+    @property
+    def is_weekly_compliant(self) -> bool:
+        if not self.last_stock_updated_at:
+            return False
+        return self.last_stock_updated_at >= timezone.now() - timedelta(days=7)
+
+    def _generate_unique_slug(self) -> str:
+        base = build_clean_slug(self.slug or self.name).upper()
+        candidate = base
+        counter = 1
+        while Pharmacy.objects.filter(slug__iexact=candidate).exclude(pk=self.pk).exists():
+            suffix = f"-{counter}"
+            candidate = f"{base[: 80 - len(suffix)]}{suffix}"
+            counter += 1
+        return candidate
+
+    def _generate_qr_code_image(self) -> None:
+        qr = qrcode.QRCode(
+            version=None,
+            error_correction=qrcode.constants.ERROR_CORRECT_H,
+            box_size=10,
+            border=2,
+        )
+        qr.add_data(self.public_url)
+        qr.make(fit=True)
+        img = qr.make_image(fill_color="#0f172a", back_color="#ffffff")
+
+        buffer = BytesIO()
+        img.save(buffer, format="PNG")
+        filename = f"{self.slug}_qr.png"
+        self.qr_code.save(filename, ContentFile(buffer.getvalue()), save=False)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original_slug = (
+                Pharmacy.objects.filter(pk=self.pk)
+                .values_list("slug", flat=True)
+                .first()
+            )
+            if original_slug and self.slug != original_slug:
+                raise ValidationError("Pharmacy slug is immutable once created.")
+        else:
+            if not self.slug:
+                self.slug = self._generate_unique_slug()
+            else:
+                self.slug = build_clean_slug(self.slug)
+                if Pharmacy.objects.filter(slug__iexact=self.slug).exists():
+                    self.slug = self._generate_unique_slug()
+
+        if not self.qr_code:
+            self._generate_qr_code_image()
+
+        super().save(*args, **kwargs)
+
+
+class Pharmacist(models.Model):
+    """Appointed Registered Pharmacist displayed on the public QR portal."""
+
+    pharmacy = models.ForeignKey(
+        Pharmacy,
+        related_name="pharmacists",
+        on_delete=models.CASCADE,
+    )
+    name = models.CharField(max_length=255)
+    registration_no = models.CharField(max_length=100)
+    council_name = models.CharField(
+        max_length=255,
+        default="UP State Pharmacy Council",
+    )
+    photo = models.ImageField(
+        upload_to="pharmacists/",
+        blank=True,
+        null=True,
+    )
+    certificate_doc = models.FileField(
+        upload_to="pharmacist_certs/",
+        blank=True,
+        null=True,
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-is_active", "-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.registration_no})"
+
+
+class MedicineStock(models.Model):
+    """5-column UPFSDA Medicine Stock & PTR/PTC Price entry scoped to a Pharmacy tenant."""
+
+    pharmacy = models.ForeignKey(
+        Pharmacy,
+        related_name="medicines",
+        on_delete=models.CASCADE,
+        db_index=True,
+    )
+    manufacturer_name = models.CharField(max_length=255, db_index=True)
+    brand_name = models.CharField(max_length=255, db_index=True)
+    generic_drug_name = models.CharField(max_length=255, db_index=True)
+    ptr_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        help_text="Price to Retail (Hospital)",
+    )
+    ptc_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        help_text="Price to Consumer",
+    )
+    category = models.CharField(
+        max_length=120,
+        default="All Medicines",
+        db_index=True,
+    )
+    in_stock = models.BooleanField(default=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Medicine Stock"
+        verbose_name_plural = "Medicine Stock"
+        ordering = ["brand_name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["pharmacy", "brand_name", "manufacturer_name"],
+                name="uniq_pharmacy_brand_manufacturer",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["pharmacy", "in_stock"]),
+            models.Index(fields=["pharmacy", "category"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.brand_name} ({self.pharmacy.slug})"
+
+
+class StockUpdateLog(models.Model):
+    """Audit trail of weekly stock & price updates for UPFSDA compliance."""
+
+    class UpdateType(models.TextChoices):
+        MANUAL = "MANUAL", "Manual"
+        CSV_EXCEL_UPLOAD = "CSV_EXCEL_UPLOAD", "CSV / Excel Upload"
+        BULK_STATUS = "BULK_STATUS", "Bulk Status"
+
+    pharmacy = models.ForeignKey(
+        Pharmacy,
+        related_name="update_logs",
+        on_delete=models.CASCADE,
+    )
+    update_type = models.CharField(
+        max_length=30,
+        choices=UpdateType.choices,
+        default=UpdateType.MANUAL,
+    )
+    records_processed = models.IntegerField(default=0)
+    remarks = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.pharmacy.slug} • {self.update_type} ({self.records_processed})"
+
+
+class EmailOTP(models.Model):
+    """6-digit Email OTP verification record required before pharmacy registration."""
+
+    email = models.EmailField(db_index=True)
+    code = models.CharField(max_length=6)
+    is_verified = models.BooleanField(default=False)
+    is_consumed = models.BooleanField(default=False)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["email", "-created_at"]),
+        ]
+
+    @property
+    def is_expired(self) -> bool:
+        return timezone.now() > self.expires_at
+
+    def __str__(self) -> str:
+        return f"{self.email} ({'verified' if self.is_verified else 'pending'})"
+
