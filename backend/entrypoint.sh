@@ -32,6 +32,17 @@ python manage.py collectstatic --noinput
 
 if [ "${SEED_DEMO_DATA}" = "true" ] || [ "${SEED_DEMO_DATA}" = "1" ]; then
   python manage.py seed_demo_data
+elif [ -z "${SEED_DEMO_DATA}" ]; then
+  python - <<'EOF'
+import os, django
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "meddisclose_backend.settings")
+django.setup()
+from django.core.management import call_command
+from compliance.models import Pharmacy
+
+if not Pharmacy.objects.exists():
+    call_command("seed_demo_data")
+EOF
 fi
 
 exec gunicorn meddisclose_backend.wsgi:application \

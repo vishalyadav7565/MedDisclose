@@ -14,7 +14,12 @@ SECRET_KEY = os.environ.get(
     "django-insecure-meddisclose-up-dev-key-change-in-production",
 )
 
-DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
+RAILWAY_PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
+
+DEBUG = os.environ.get(
+    "DJANGO_DEBUG",
+    "False" if RAILWAY_PUBLIC_DOMAIN else "True",
+).lower() in ("1", "true", "yes")
 
 ALLOWED_HOSTS = [
     h.strip()
@@ -24,11 +29,15 @@ ALLOWED_HOSTS = [
     ).split(",")
     if h.strip()
 ]
-RAILWAY_PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
 if RAILWAY_PUBLIC_DOMAIN and RAILWAY_PUBLIC_DOMAIN not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(RAILWAY_PUBLIC_DOMAIN)
 
-FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+_default_frontend_url = (
+    f"https://{RAILWAY_PUBLIC_DOMAIN}"
+    if RAILWAY_PUBLIC_DOMAIN
+    else "http://localhost:5173"
+)
+FRONTEND_URL = os.environ.get("FRONTEND_URL", _default_frontend_url).rstrip("/")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -135,6 +144,17 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+FRONTEND_DIST_DIR = next(
+    (
+        candidate
+        for candidate in (BASE_DIR / "frontend_dist", BASE_DIR.parent / "dist")
+        if (candidate / "index.html").is_file()
+    ),
+    None,
+)
+if FRONTEND_DIST_DIR is not None:
+    WHITENOISE_ROOT = FRONTEND_DIST_DIR
+
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -218,7 +238,7 @@ EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").lower() in ("1", "true",
 EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False").lower() in ("1", "true", "yes")
 EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "15"))
 
-if EMAIL_HOST and (EMAIL_HOST_PASSWORD or not DEBUG):
+if EMAIL_HOST and EMAIL_HOST_PASSWORD:
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"

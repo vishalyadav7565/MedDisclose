@@ -1,6 +1,17 @@
 const rawBase = import.meta.env.VITE_API_BASE_URL?.trim() || "";
-export const djangoApiBaseUrl = rawBase.replace(/\/+$/, "");
-export const isDjangoApiConfigured = Boolean(djangoApiBaseUrl);
+const isExplicitSameOrigin =
+  rawBase === "/" || rawBase.toLowerCase() === "same-origin";
+const hasSupabaseEnv = Boolean(
+  import.meta.env.VITE_SUPABASE_URL?.trim() &&
+    import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+);
+const useSameOriginProd = !rawBase && !hasSupabaseEnv && import.meta.env.PROD;
+
+export const djangoApiBaseUrl =
+  isExplicitSameOrigin || useSameOriginProd ? "" : rawBase.replace(/\/+$/, "");
+export const isDjangoApiConfigured = Boolean(
+  djangoApiBaseUrl || isExplicitSameOrigin || useSameOriginProd
+);
 
 const TOKEN_STORAGE_KEY = "meddisclose_django_auth";
 
@@ -71,7 +82,9 @@ export async function djangoFetch(path, options = {}) {
     });
   } catch {
     throw new Error(
-      `Cannot connect to backend server at ${djangoApiBaseUrl}. Start Django with: cd backend && .venv\\Scripts\\python.exe manage.py runserver 8000`
+      `Cannot connect to backend server${
+        djangoApiBaseUrl ? ` at ${djangoApiBaseUrl}` : ""
+      }. Please try again or ensure Django is running.`
     );
   }
 

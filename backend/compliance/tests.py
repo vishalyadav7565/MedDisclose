@@ -270,3 +270,25 @@ class MedDiscloseBackendTests(APITestCase):
         logs_resp = self.client.get("/api/admin/stock-logs/")
         self.assertEqual(logs_resp.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(logs_resp.data["results"]), 1)
+
+    def test_health_and_spa_routing(self):
+        from pathlib import Path
+        import tempfile
+        from django.test import override_settings
+
+        health = self.client.get("/api/health/")
+        self.assertEqual(health.status_code, status.HTTP_200_OK)
+        self.assertEqual(health.data["status"], "ok")
+
+        missing_api = self.client.get("/api/does-not-exist/")
+        self.assertEqual(missing_api.status_code, status.HTTP_404_NOT_FOUND)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dist = Path(tmpdir)
+            (dist / "index.html").write_text("<html><body>SPA OK</body></html>", encoding="utf-8")
+            with override_settings(FRONTEND_DIST_DIR=dist):
+                for route in ("/", "/login", "/register", "/admin", "/admin/standee", "/DEMOMEDICALSTORE/home"):
+                    resp = self.client.get(route)
+                    self.assertEqual(resp.status_code, status.HTTP_200_OK)
+                    body = b"".join(resp.streaming_content).decode("utf-8")
+                    self.assertIn("SPA OK", body)
