@@ -39,10 +39,12 @@ services:
       POSTGRES_PORT: 5432
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       SERVE_MEDIA: ${SERVE_MEDIA:-True}
-      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_HOST: ${EMAIL_HOST:-smtp-relay.brevo.com}
       EMAIL_PORT: ${EMAIL_PORT:-587}
       EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
-      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_USE_SSL: ${EMAIL_USE_SSL:-False}
+      EMAIL_TIMEOUT: ${EMAIL_TIMEOUT:-15}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-c6f312001@smtp-brevo.com}
       EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-MedDisclose UP <noreply@meddiscloseup.in>}
     volumes:

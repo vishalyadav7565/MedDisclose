@@ -290,16 +290,22 @@ class SendEmailOTPView(APIView):
             expires_at=timezone.now() + timedelta(minutes=expiry_minutes),
         )
 
-        send_mail(
-            subject="MedDisclose UP — Your Pharmacy Registration OTP",
-            message=(
-                f"Your 6-digit verification OTP for MedDisclose UP pharmacy registration is: {code}\n\n"
-                f"This OTP is valid for {expiry_minutes} minutes."
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[email],
-            fail_silently=False,
-        )
+        try:
+            send_mail(
+                subject="MedDisclose UP — Your Pharmacy Registration OTP",
+                message=(
+                    f"Your 6-digit verification OTP for MedDisclose UP pharmacy registration is: {code}\n\n"
+                    f"This OTP is valid for {expiry_minutes} minutes."
+                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[email],
+                fail_silently=False,
+            )
+        except Exception as exc:
+            return Response(
+                {"detail": f"Failed to send OTP email via SMTP: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
 
         payload = {
             "detail": f"Verification OTP sent to {email}.",
@@ -794,7 +800,13 @@ class AdminSendPortalEmailView(APIView):
             pharmacy._generate_qr_code_image()
             pharmacy.save(update_fields=["qr_code", "updated_at"])
 
-        _send_pharmacy_portal_email(pharmacy, recipient_email=target_email)
+        try:
+            _send_pharmacy_portal_email(pharmacy, recipient_email=target_email)
+        except Exception as exc:
+            return Response(
+                {"detail": f"SMTP email delivery failed: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
         return Response(
             {
                 "detail": f"Backpanel link and Counter QR Code sent to {target_email}.",

@@ -1,12 +1,21 @@
 #!/bin/sh
 set -e
 
-if [ "${DB_ENGINE}" = "postgres" ] || [ "${DB_ENGINE}" = "postgresql" ]; then
-  echo "Waiting for PostgreSQL at ${POSTGRES_HOST:-db}:${POSTGRES_PORT:-5432}..."
+if [ -n "${DATABASE_URL}" ] || [ "${DB_ENGINE}" = "postgres" ] || [ "${DB_ENGINE}" = "postgresql" ]; then
+  echo "Waiting for PostgreSQL..."
   python - <<'EOF'
 import os, socket, time
-host = os.environ.get("POSTGRES_HOST", "db")
-port = int(os.environ.get("POSTGRES_PORT", "5432"))
+from urllib.parse import urlparse
+
+db_url = os.environ.get("DATABASE_URL", "").strip()
+if db_url.startswith(("postgres://", "postgresql://")):
+    parsed = urlparse(db_url)
+    host = parsed.hostname or "db"
+    port = int(parsed.port or 5432)
+else:
+    host = os.environ.get("POSTGRES_HOST", "db")
+    port = int(os.environ.get("POSTGRES_PORT", "5432"))
+
 for _ in range(30):
     try:
         with socket.create_connection((host, port), timeout=2):
@@ -14,7 +23,7 @@ for _ in range(30):
     except OSError:
         time.sleep(1)
 else:
-    raise SystemExit("PostgreSQL did not become reachable in time.")
+    raise SystemExit(f"PostgreSQL at {host}:{port} did not become reachable in time.")
 EOF
 fi
 
@@ -26,7 +35,7 @@ if [ "${SEED_DEMO_DATA}" = "true" ] || [ "${SEED_DEMO_DATA}" = "1" ]; then
 fi
 
 exec gunicorn meddisclose_backend.wsgi:application \
-  --bind 0.0.0.0:8000 \
+  --bind "0.0.0.0:${PORT:-8000}" \
   --workers "${GUNICORN_WORKERS:-3}" \
   --timeout "${GUNICORN_TIMEOUT:-120}" \
   --access-logfile - \
