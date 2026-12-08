@@ -300,13 +300,8 @@ class RegisterPharmacySerializer(serializers.Serializer):
             created_at__gte=recent_cutoff,
         ).first()
 
-        if not verified_record:
-            if not supplied_otp:
-                raise serializers.ValidationError(
-                    {
-                        "email_otp": "Email OTP verification is required before registering."
-                    }
-                )
+        # Email OTP is optional; validate it only when explicitly supplied.
+        if not verified_record and supplied_otp:
             otp_record = EmailOTP.objects.filter(
                 email__iexact=email,
                 is_consumed=False,

@@ -328,3 +328,30 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(body["textContent"], "Code: 123456")
         self.assertEqual(body["htmlContent"], "<p>Code: <b>123456</b></p>")
         self.assertEqual(body["attachment"][0]["name"], "qr.png")
+
+    def test_register_pharmacy_without_otp(self):
+        payload = {
+            "email": "nootp@sharmamedical.in",
+            "password": "StrongPassword123",
+            "name": "Direct Medical Store",
+            "slug": "DIRECTMEDICAL",
+            "pharmacy_type": "RETAIL",
+            "license_no": "UP-32-20B/21B-2026-7777",
+            "license_holder_name": "Vikram Singh",
+            "license_document": SimpleUploadedFile(
+                "drug_license.pdf", b"%PDF-1.4 direct license", content_type="application/pdf"
+            ),
+            "address": "Alambagh, Lucknow",
+            "pincode": "226005",
+            "district": "Lucknow",
+            "state": "Uttar Pradesh",
+            "phone": "9811100099",
+            "plan_type": "TRIAL",
+            "pharmacist_name": "Ritu Sharma, B.Pharm",
+            "pharmacist_registration_no": "UPPC/LKO/2026/007777",
+            "pharmacist_photo": self._make_test_image("ritu.png"),
+        }
+        resp = self.client.post("/api/auth/register-pharmacy/", payload, format="multipart")
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertIn("access", resp.data)
+        self.assertEqual(resp.data["pharmacy"]["slug"], "DIRECTMEDICAL")
