@@ -292,3 +292,39 @@ class MedDiscloseBackendTests(APITestCase):
                     self.assertEqual(resp.status_code, status.HTTP_200_OK)
                     body = b"".join(resp.streaming_content).decode("utf-8")
                     self.assertIn("SPA OK", body)
+
+    def test_brevo_http_email_backend_sends_html_and_attachment(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        from django.core.mail import EmailMultiAlternatives
+        from django.test import override_settings
+
+        fake_resp = MagicMock()
+        fake_resp.status = 201
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.__exit__.return_value = False
+
+        with override_settings(
+            BREVO_API_KEY="xkeysib-test-key",
+            EMAIL_BACKEND="compliance.email_backends.BrevoAPIEmailBackend",
+            DEFAULT_FROM_EMAIL="MedDisclose UP <sender@example.com>",
+        ):
+            with patch("urllib.request.urlopen", return_value=fake_resp) as mock_open:
+                msg = EmailMultiAlternatives(
+                    subject="OTP Test",
+                    body="Code: 123456",
+                    to=["owner@example.com"],
+                )
+                msg.attach_alternative("<p>Code: <b>123456</b></p>", "text/html")
+                msg.attach("qr.png", b"PNGDATA", "image/png")
+                sent = msg.send()
+
+        self.assertEqual(sent, 1)
+        req = mock_open.call_args[0][0]
+        body = json.loads(req.data.decode("utf-8"))
+        self.assertEqual(req.get_header("Api-key"), "xkeysib-test-key")
+        self.assertEqual(body["sender"], {"name": "MedDisclose UP", "email": "sender@example.com"})
+        self.assertEqual(body["to"], [{"email": "owner@example.com"}])
+        self.assertEqual(body["textContent"], "Code: 123456")
+        self.assertEqual(body["htmlContent"], "<p>Code: <b>123456</b></p>")
+        self.assertEqual(body["attachment"][0]["name"], "qr.png")

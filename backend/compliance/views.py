@@ -303,7 +303,7 @@ class SendEmailOTPView(APIView):
             )
         except Exception as exc:
             return Response(
-                {"detail": f"Failed to send OTP email via SMTP: {exc}"},
+                {"detail": f"Failed to send OTP email: {exc}"},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 

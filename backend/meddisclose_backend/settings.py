@@ -229,16 +229,22 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
-# Email / OTP Configuration (SMTP when EMAIL_HOST + EMAIL_HOST_PASSWORD are set, Console backend locally)
+# Email / OTP Configuration (Brevo HTTPS API preferred for Railway, SMTP fallback, Console locally)
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").strip()
+if not BREVO_API_KEY and EMAIL_HOST_PASSWORD.startswith("xkeysib-"):
+    BREVO_API_KEY = EMAIL_HOST_PASSWORD
+
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").lower() in ("1", "true", "yes")
 EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False").lower() in ("1", "true", "yes")
 EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "15"))
 
-if EMAIL_HOST and EMAIL_HOST_PASSWORD:
+if BREVO_API_KEY:
+    EMAIL_BACKEND = "compliance.email_backends.BrevoAPIEmailBackend"
+elif EMAIL_HOST and EMAIL_HOST_PASSWORD:
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
