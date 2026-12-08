@@ -140,83 +140,12 @@ function mapStoreInputToColumns(data) {
 }
 
 // ---------------------------------------------------------------------------
-// Email OTP & Registration Helpers
+// Registration Helpers
 // ---------------------------------------------------------------------------
-
-const PREVIEW_OTP_STORAGE_KEY = "meddisclose_preview_email_otp";
-
-export async function sendRegistrationEmailOtp(email) {
-  const cleanEmail = email.trim().toLowerCase();
-
-  if (isDjangoApiConfigured) {
-    return djangoFetch("/api/auth/send-email-otp/", {
-      method: "POST",
-      body: { email: cleanEmail },
-    });
-  }
-
-  if (isSupabaseConfigured && supabase) {
-    const { error } = await supabase.auth.signInWithOtp({
-      email: cleanEmail,
-      options: { shouldCreateUser: true },
-    });
-    if (error) throw error;
-    return { detail: `Verification OTP sent to ${cleanEmail}.` };
-  }
-
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  if (typeof window !== "undefined") {
-    sessionStorage.setItem(
-      PREVIEW_OTP_STORAGE_KEY,
-      JSON.stringify({ email: cleanEmail, code, expiresAt: Date.now() + 600000 })
-    );
-  }
-  return {
-    detail: `Preview OTP generated for ${cleanEmail}.`,
-    dev_otp: code,
-  };
-}
-
-export async function verifyRegistrationEmailOtp(email, otp) {
-  const cleanEmail = email.trim().toLowerCase();
-  const cleanOtp = otp.trim();
-
-  if (isDjangoApiConfigured) {
-    return djangoFetch("/api/auth/verify-email-otp/", {
-      method: "POST",
-      body: { email: cleanEmail, otp: cleanOtp },
-    });
-  }
-
-  if (isSupabaseConfigured && supabase) {
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: cleanEmail,
-      token: cleanOtp,
-      type: "email",
-    });
-    if (error) throw error;
-    return { verified: true, session: data.session, user: data.user };
-  }
-
-  if (typeof window !== "undefined") {
-    const raw = sessionStorage.getItem(PREVIEW_OTP_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : null;
-    if (
-      parsed &&
-      parsed.email === cleanEmail &&
-      parsed.code === cleanOtp &&
-      Date.now() <= parsed.expiresAt
-    ) {
-      return { verified: true };
-    }
-  }
-  throw new Error("Invalid or expired preview OTP.");
-}
 
 export async function registerPharmacyWithDjango(payload) {
   const fd = new FormData();
   fd.append("email", payload.email.trim().toLowerCase());
-  fd.append("email_otp", (payload.emailOtp || "").trim());
   fd.append("password", payload.password);
   fd.append("name", payload.pharmacyName.trim());
   if (payload.slug) fd.append("slug", normalizeSlug(payload.slug));

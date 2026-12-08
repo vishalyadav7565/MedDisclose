@@ -11,7 +11,7 @@ from openpyxl import Workbook
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from compliance.models import EmailOTP, MedicineStock, Pharmacy, StockUpdateLog
+from compliance.models import MedicineStock, Pharmacy, StockUpdateLog
 
 TEMP_MEDIA_DIR = tempfile.mkdtemp(prefix="meddisclose_test_media_")
 
@@ -64,22 +64,13 @@ class MedDiscloseBackendTests(APITestCase):
     def test_register_login_and_slug_immutability(self):
         email = "sharma@pharmacy.in"
 
-        # 1. Request Email OTP
+        # 1. Email OTP endpoints should be disabled (404)
         otp_resp = self.client.post(
             "/api/auth/send-email-otp/", {"email": email}, format="json"
         )
-        self.assertEqual(otp_resp.status_code, status.HTTP_200_OK)
-        otp_code = EmailOTP.objects.get(email=email, is_consumed=False).code
+        self.assertEqual(otp_resp.status_code, status.HTTP_404_NOT_FOUND)
 
-        # 2. Wrong OTP should fail
-        bad_verify = self.client.post(
-            "/api/auth/verify-email-otp/",
-            {"email": email, "otp": "000000" if otp_code != "000000" else "111111"},
-            format="json",
-        )
-        self.assertEqual(bad_verify.status_code, status.HTTP_400_BAD_REQUEST)
-
-        # 3. Missing photo/license/OTP verification should fail
+        # 2. Missing required fields should fail validation
         incomplete = self.client.post(
             "/api/auth/register-pharmacy/",
             {
@@ -91,16 +82,7 @@ class MedDiscloseBackendTests(APITestCase):
         )
         self.assertEqual(incomplete.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # 4. Verify Email OTP
-        good_verify = self.client.post(
-            "/api/auth/verify-email-otp/",
-            {"email": email, "otp": otp_code},
-            format="json",
-        )
-        self.assertEqual(good_verify.status_code, status.HTTP_200_OK)
-        self.assertTrue(good_verify.data["verified"])
-
-        # 5. Complete multipart registration with photo + license & pharmacist certificates
+        # 3. Complete multipart registration directly without OTP
         reg_payload = {
             "email": email,
             "password": "StrongPassword123",
@@ -141,7 +123,7 @@ class MedDiscloseBackendTests(APITestCase):
 
         # Verify QR was auto-generated, pincode/state saved, and welcome email sent with QR + backpanel link
         self.assertTrue(reg_resp.data["welcome_email_sent"])
-        self.assertEqual(len(mail.outbox), 2)  # 1 OTP mail + 1 Welcome portal mail
+        self.assertEqual(len(mail.outbox), 1)  # 1 Welcome portal mail
         welcome_mail = mail.outbox[-1]
         self.assertIn("/admin", welcome_mail.body)
         self.assertIn("/SHARMAMEDICAL/home", welcome_mail.body)

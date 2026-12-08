@@ -1,12 +1,10 @@
 import csv
-from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import re
-import secrets
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives, send_mail
+from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
@@ -21,7 +19,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import EmailOTP, MedicineStock, Pharmacy, StockUpdateLog
+from .models import MedicineStock, Pharmacy, StockUpdateLog
 from .permissions import IsPharmacyOwner
 from .serializers import (
     AdminPharmacyProfileSerializer,
@@ -30,9 +28,7 @@ from .serializers import (
     PharmacyDirectorySerializer,
     PharmacyPublicDetailSerializer,
     RegisterPharmacySerializer,
-    SendEmailOTPSerializer,
     StockUpdateLogSerializer,
-    VerifyEmailOTPSerializer,
 )
 
 HEADER_ALIASES = {
@@ -265,101 +261,6 @@ class PublicStoreMedicinesView(generics.ListAPIView):
 # ---------------------------------------------------------------------------
 # B. Authentication & Onboarding Endpoints
 # ---------------------------------------------------------------------------
-
-
-class SendEmailOTPView(APIView):
-    """POST /api/auth/send-email-otp/ — Send a 6-digit registration OTP to email."""
-
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        serializer = SendEmailOTPSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data["email"]
-
-        # Mark older unconsumed OTPs as consumed
-        EmailOTP.objects.filter(email__iexact=email, is_consumed=False).update(
-            is_consumed=True
-        )
-
-        code = f"{secrets.randbelow(900000) + 100000}"
-        expiry_minutes = getattr(settings, "OTP_EXPIRY_MINUTES", 10)
-        EmailOTP.objects.create(
-            email=email,
-            code=code,
-            expires_at=timezone.now() + timedelta(minutes=expiry_minutes),
-        )
-
-        try:
-            send_mail(
-                subject="MedDisclose UP — Your Pharmacy Registration OTP",
-                message=(
-                    f"Your 6-digit verification OTP for MedDisclose UP pharmacy registration is: {code}\n\n"
-                    f"This OTP is valid for {expiry_minutes} minutes."
-                ),
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[email],
-                fail_silently=False,
-            )
-        except Exception as exc:
-            return Response(
-                {"detail": f"Failed to send OTP email: {exc}"},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        payload = {
-            "detail": f"Verification OTP sent to {email}.",
-            "expires_in_seconds": expiry_minutes * 60,
-        }
-        if settings.DEBUG and settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
-            payload["dev_otp"] = code
-
-        return Response(payload, status=status.HTTP_200_OK)
-
-
-class VerifyEmailOTPView(APIView):
-    """POST /api/auth/verify-email-otp/ — Verify 6-digit email OTP before submitting registration."""
-
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        serializer = VerifyEmailOTPSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data["email"]
-        otp = serializer.validated_data["otp"]
-
-        record = EmailOTP.objects.filter(
-            email__iexact=email, is_consumed=False
-        ).first()
-        if not record:
-            return Response(
-                {"detail": "No active OTP found for this email. Please request a new OTP."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if record.is_expired:
-            return Response(
-                {"detail": "OTP has expired. Please request a new OTP."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if record.attempts >= 5:
-            return Response(
-                {"detail": "Too many failed attempts. Please request a new OTP."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if record.code != otp:
-            record.attempts += 1
-            record.save(update_fields=["attempts"])
-            return Response(
-                {"detail": "Invalid OTP code."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        record.is_verified = True
-        record.save(update_fields=["is_verified"])
-        return Response(
-            {"detail": "Email verified successfully.", "verified": True},
-            status=status.HTTP_200_OK,
-        )
 
 
 class RegisterPharmacyView(APIView):

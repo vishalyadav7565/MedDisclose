@@ -1,12 +1,9 @@
-from datetime import timedelta
 from decimal import Decimal
 from django.contrib.auth import authenticate, get_user_model
 from django.db import transaction
-from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
-    EmailOTP,
     MedicineStock,
     Pharmacist,
     Pharmacy,
@@ -192,37 +189,10 @@ class StockUpdateLogSerializer(serializers.ModelSerializer):
         ]
 
 
-class SendEmailOTPSerializer(serializers.Serializer):
-    email = serializers.EmailField()
-
-    def validate_email(self, value: str) -> str:
-        email = value.strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
-            raise serializers.ValidationError(
-                "An account with this email is already registered."
-            )
-        return email
-
-
-class VerifyEmailOTPSerializer(serializers.Serializer):
-    email = serializers.EmailField()
-    otp = serializers.CharField(min_length=6, max_length=6)
-
-    def validate_email(self, value: str) -> str:
-        return value.strip().lower()
-
-    def validate_otp(self, value: str) -> str:
-        code = value.strip()
-        if not code.isdigit():
-            raise serializers.ValidationError("OTP must be a 6-digit number.")
-        return code
-
-
 class RegisterPharmacySerializer(serializers.Serializer):
-    # User credentials & Email OTP
+    # User credentials
     username = serializers.CharField(max_length=150, required=False, allow_blank=True)
     email = serializers.EmailField()
-    email_otp = serializers.CharField(max_length=6, required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, min_length=6)
 
     # Pharmacy details
@@ -288,39 +258,6 @@ class RegisterPharmacySerializer(serializers.Serializer):
             )
         return cleaned
 
-    def validate(self, attrs):
-        email = attrs["email"]
-        supplied_otp = (attrs.get("email_otp") or "").strip()
-        recent_cutoff = timezone.now() - timedelta(minutes=30)
-
-        verified_record = EmailOTP.objects.filter(
-            email__iexact=email,
-            is_verified=True,
-            is_consumed=False,
-            created_at__gte=recent_cutoff,
-        ).first()
-
-        # Email OTP is optional; validate it only when explicitly supplied.
-        if not verified_record and supplied_otp:
-            otp_record = EmailOTP.objects.filter(
-                email__iexact=email,
-                is_consumed=False,
-            ).first()
-            if not otp_record or otp_record.is_expired:
-                raise serializers.ValidationError(
-                    {"email_otp": "OTP is expired or missing. Please request a new OTP."}
-                )
-            if otp_record.code != supplied_otp:
-                otp_record.attempts += 1
-                otp_record.save(update_fields=["attempts"])
-                raise serializers.ValidationError({"email_otp": "Invalid email OTP."})
-            otp_record.is_verified = True
-            otp_record.save(update_fields=["is_verified"])
-            verified_record = otp_record
-
-        attrs["_verified_otp"] = verified_record
-        return attrs
-
     def _derive_unique_username(self, raw_username: str, email: str) -> str:
         base = (raw_username or email.split("@")[0]).strip()
         base = "".join(ch for ch in base if ch.isalnum() or ch in "._-@")[:120] or "owner"
@@ -332,9 +269,6 @@ class RegisterPharmacySerializer(serializers.Serializer):
         return candidate
 
     def create(self, validated_data):
-        verified_otp = validated_data.pop("_verified_otp", None)
-        validated_data.pop("email_otp", None)
-
         with transaction.atomic():
             username = self._derive_unique_username(
                 validated_data.get("username", ""),
@@ -375,10 +309,6 @@ class RegisterPharmacySerializer(serializers.Serializer):
                 certificate_doc=validated_data.get("pharmacist_certificate_doc"),
                 is_active=True,
             )
-
-            if verified_otp:
-                verified_otp.is_consumed = True
-                verified_otp.save(update_fields=["is_consumed"])
 
         return user, pharmacy
 
