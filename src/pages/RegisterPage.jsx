@@ -331,8 +331,8 @@ export function RegisterPage() {
                 Register Pharmacy on MedDisclose UP
               </h1>
               <p className="text-xs text-slate-500">
-                Email OTP verification, Pharmacist photo, and Drug License
-                certificates are required for UPFSDA compliance
+                Pharmacist photo and Drug License certificates are required for
+                UPFSDA compliance
               </p>
             </div>
           </div>
