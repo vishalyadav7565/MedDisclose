@@ -29,7 +29,11 @@ Production web application built with React, Vite, Tailwind CSS, React Router, a
    ```
    Fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from **Project Settings -> API** in Supabase.
 
-4. **Run development server**
+4. **Disable Supabase signup confirmation emails**
+   - In the Supabase dashboard, open **Authentication -> Providers -> Email** and turn off **Confirm email**. Supabase owns this setting; it cannot be disabled from the browser client.
+   - Django registration does not require or send an email OTP. Its legacy OTP endpoints are not registered.
+
+5. **Run development server**
    ```bash
    npm run dev
    ```
