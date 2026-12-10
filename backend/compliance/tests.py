@@ -3,6 +3,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from PIL import Image
+from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -515,3 +516,76 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(logo_patch.data["hospital_logo_url"], "")
         new_qr_name = Pharmacy.objects.get(slug="DIRECTMEDICAL").qr_code.name
         self.assertNotEqual(old_qr_name, new_qr_name)
+
+    def test_platform_superadmin_endpoints(self):
+        User = get_user_model()
+        # Regular pharmacy owner must be denied (403)
+        owner_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "demomedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.assertEqual(owner_login.status_code, status.HTTP_200_OK)
+        self.assertFalse(owner_login.data["user"]["is_superuser"])
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {owner_login.data['access']}"
+        )
+        denied = self.client.get("/api/platform/overview/")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Create superuser & login via /api/auth/login/
+        User.objects.create_superuser(
+            username="medadmin",
+            email="admin@meddisclose.in",
+            password="SuperSecret@123",
+        )
+        admin_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "admin@meddisclose.in", "password": "SuperSecret@123"},
+            format="json",
+        )
+        self.assertEqual(admin_login.status_code, status.HTTP_200_OK)
+        self.assertTrue(admin_login.data["user"]["is_superuser"])
+        self.assertIsNone(admin_login.data["pharmacy"])
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
+        )
+
+        # Overview KPIs
+        ov = self.client.get("/api/platform/overview/")
+        self.assertEqual(ov.status_code, status.HTTP_200_OK)
+        self.assertEqual(ov.data["total_pharmacies"], 2)
+        self.assertEqual(ov.data["active_pharmacies"], 2)
+
+        # List & search pharmacies
+        lst = self.client.get("/api/platform/pharmacies/?search=Bhagwati")
+        self.assertEqual(lst.status_code, status.HTTP_200_OK)
+        rows = lst.data["results"] if isinstance(lst.data, dict) else lst.data
+        self.assertEqual(len(rows), 1)
+        bhagwati_id = rows[0]["id"]
+
+        # Detail & PATCH store status/plan
+        detail = self.client.get(f"/api/platform/pharmacies/{bhagwati_id}/")
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail.data["pharmacy"]["slug"], "BHAGWATIMEDICALSTORE")
+
+        patch_resp = self.client.patch(
+            f"/api/platform/pharmacies/{bhagwati_id}/",
+            {"is_active": False, "plan_type": "TRIAL"},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(patch_resp.data["is_active"])
+        self.assertEqual(patch_resp.data["plan_type"], "TRIAL")
+
+        # Regenerate QR
+        qr_resp = self.client.post(
+            f"/api/platform/pharmacies/{bhagwati_id}/regenerate-qr/"
+        )
+        self.assertEqual(qr_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(bool(qr_resp.data["qr_code_url"]))
+
+        # Delete store
+        del_resp = self.client.delete(f"/api/platform/pharmacies/{bhagwati_id}/")
+        self.assertEqual(del_resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Pharmacy.objects.filter(pk=bhagwati_id).exists())

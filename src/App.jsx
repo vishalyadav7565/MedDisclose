@@ -6,6 +6,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { PublicStorePage } from "./pages/PublicStorePage";
 import { AdminWorkspace } from "./pages/AdminWorkspace";
+import { MedDiscloseAdminPage } from "./pages/MedDiscloseAdminPage";
 
 export default function App() {
   return (
@@ -17,6 +18,11 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/admin" element={<AdminWorkspace />} />
           <Route path="/admin/standee" element={<AdminWorkspace />} />
+          <Route path="/meddisclose-admin" element={<MedDiscloseAdminPage />} />
+          <Route
+            path="/platform-admin"
+            element={<Navigate to="/meddisclose-admin" replace />}
+          />
           <Route path="/:slug/home" element={<PublicStorePage />} />
           <Route path="/:slug" element={<Navigate to="home" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

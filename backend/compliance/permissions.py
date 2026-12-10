@@ -20,3 +20,18 @@ class IsPharmacyOwner(BasePermission):
         if hasattr(obj, "pharmacy_id"):
             return obj.pharmacy_id == pharmacy.id
         return obj.id == pharmacy.id
+
+
+class IsPlatformAdmin(BasePermission):
+    """Restricts access to authenticated Django staff / superuser MedDisclose admins."""
+
+    message = "MedDisclose Platform Admin (staff/superuser) privileges required."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and (user.is_staff or user.is_superuser)
+        )

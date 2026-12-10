@@ -12,6 +12,11 @@ from .views import (
     AdminStockUpdateLogListView,
     HealthCheckView,
     LoginPharmacyView,
+    PlatformOverviewView,
+    PlatformPharmacyDetailView,
+    PlatformPharmacyListView,
+    PlatformPharmacyRegenerateQRView,
+    PlatformPharmacySendEmailView,
     PublicPharmacyDirectoryView,
     PublicStoreDetailView,
     PublicStoreMedicinesView,
@@ -92,5 +97,31 @@ urlpatterns = [
         "admin/stock-logs/",
         AdminStockUpdateLogListView.as_view(),
         name="admin-stock-logs",
+    ),
+    # MedDisclose Platform Super-Admin endpoints (staff/superuser only)
+    path(
+        "platform/overview/",
+        PlatformOverviewView.as_view(),
+        name="platform-overview",
+    ),
+    path(
+        "platform/pharmacies/",
+        PlatformPharmacyListView.as_view(),
+        name="platform-pharmacies-list",
+    ),
+    path(
+        "platform/pharmacies/<int:pk>/",
+        PlatformPharmacyDetailView.as_view(),
+        name="platform-pharmacy-detail",
+    ),
+    path(
+        "platform/pharmacies/<int:pk>/regenerate-qr/",
+        PlatformPharmacyRegenerateQRView.as_view(),
+        name="platform-pharmacy-regenerate-qr",
+    ),
+    path(
+        "platform/pharmacies/<int:pk>/send-portal-email/",
+        PlatformPharmacySendEmailView.as_view(),
+        name="platform-pharmacy-send-portal-email",
     ),
 ]

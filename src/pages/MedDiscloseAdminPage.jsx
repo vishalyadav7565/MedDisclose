@@ -1,0 +1,1526 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Building2,
+  CheckCircle2,
+  ClipboardList,
+  ExternalLink,
+  FileCheck2,
+  Loader2,
+  Lock,
+  LogIn,
+  LogOut,
+  Mail,
+  MapPin,
+  Package,
+  Phone,
+  QrCode,
+  RefreshCw,
+  Save,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Store,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import { PharmacistAvatar } from "../components/PharmacistAvatar";
+import { StoreLogo } from "../components/StoreLogo";
+import { formatTimestampIST, isImageUrl } from "../data/sampleData";
+import {
+  deletePlatformPharmacy,
+  fetchPlatformOverview,
+  fetchPlatformPharmacies,
+  fetchPlatformPharmacyDetail,
+  regeneratePlatformPharmacyQr,
+  sendPlatformPharmacyEmail,
+  updatePlatformPharmacy,
+} from "../services/platformAdminService";
+
+const PLAN_LABELS = {
+  TRIAL: "Free Trial",
+  RETAIL_ANNUAL: "Retail ₹1,499/yr",
+  HOSPITAL_ANNUAL: "Hospital ₹2,999/yr",
+};
+
+function formatDateTime(val) {
+  if (!val) return "Never";
+  const dt = new Date(val);
+  if (Number.isNaN(dt.getTime())) return String(val);
+  return formatTimestampIST(dt);
+}
+
+export function MedDiscloseAdminPage() {
+  const { user, loading: authLoading, isConfigured, signIn, signOut } = useAuth();
+
+  // Login form state when unauthenticated
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState("");
+
+  // Platform data state
+  const [overview, setOverview] = useState(null);
+  const [pharmacies, setPharmacies] = useState([]);
+  const [loadingData, setLoadingData] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [pageError, setPageError] = useState("");
+  const [toast, setToast] = useState("");
+
+  // Filters & tabs
+  const [activeTab, setActiveTab] = useState("stores"); // "stores" | "logs"
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all"); // "all" | "true" | "false"
+  const [typeFilter, setTypeFilter] = useState("all"); // "all" | "RETAIL" | "HOSPITAL"
+  const [planFilter, setPlanFilter] = useState("all");
+  const [complianceFilter, setComplianceFilter] = useState("all"); // "all" | "compliant" | "overdue"
+
+  // Row action busy tracking
+  const [busyStoreId, setBusyStoreId] = useState(null);
+
+  // Inspect / Edit Modal state
+  const [selectedDetail, setSelectedDetail] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [editDraft, setEditDraft] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [modalActionBusy, setModalActionBusy] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+  const loadPlatformData = useCallback(async () => {
+    setLoadingData(true);
+    setPageError("");
+    setAccessDenied(false);
+    try {
+      const [ov, list] = await Promise.all([
+        fetchPlatformOverview(),
+        fetchPlatformPharmacies({
+          search: searchQuery,
+          is_active: statusFilter,
+          pharmacy_type: typeFilter,
+          plan_type: planFilter,
+          compliance: complianceFilter,
+        }),
+      ]);
+      setOverview(ov);
+      setPharmacies(list);
+    } catch (err) {
+      const msg = err?.message || "Failed to load MedDisclose Platform Admin.";
+      if (
+        msg.toLowerCase().includes("superuser") ||
+        msg.toLowerCase().includes("staff") ||
+        msg.toLowerCase().includes("permission") ||
+        msg.includes("403")
+      ) {
+        setAccessDenied(true);
+      } else {
+        setPageError(msg);
+      }
+    } finally {
+      setLoadingData(false);
+    }
+  }, [searchQuery, statusFilter, typeFilter, planFilter, complianceFilter]);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!isConfigured) {
+      loadPlatformData();
+      return;
+    }
+    if (user) {
+      loadPlatformData();
+    }
+  }, [authLoading, isConfigured, user, loadPlatformData]);
+
+  const handleAdminLogin = async (e) => {
+    e.preventDefault();
+    setLoginError("");
+    if (!identifier.trim() || !password) {
+      setLoginError("Please enter your admin username/email and password.");
+      return;
+    }
+    setLoginBusy(true);
+    try {
+      await signIn(identifier, password);
+      setPassword("");
+    } catch (err) {
+      setLoginError(err?.message || "Invalid admin credentials.");
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleToggleActive = async (store) => {
+    setBusyStoreId(store.id);
+    setToast("");
+    setPageError("");
+    try {
+      const updated = await updatePlatformPharmacy(store.id, {
+        is_active: !store.is_active,
+      });
+      setPharmacies((prev) =>
+        prev.map((item) => (item.id === store.id ? updated : item))
+      );
+      setToast(
+        `${updated.name} is now ${updated.is_active ? "Active" : "Suspended"}.`
+      );
+      const ov = await fetchPlatformOverview();
+      setOverview(ov);
+    } catch (err) {
+      setPageError(err?.message || "Could not update store status.");
+    } finally {
+      setBusyStoreId(null);
+    }
+  };
+
+  const handlePlanChange = async (store, nextPlan) => {
+    if (nextPlan === store.plan_type) return;
+    setBusyStoreId(store.id);
+    setToast("");
+    setPageError("");
+    try {
+      const updated = await updatePlatformPharmacy(store.id, {
+        plan_type: nextPlan,
+      });
+      setPharmacies((prev) =>
+        prev.map((item) => (item.id === store.id ? updated : item))
+      );
+      setToast(`Updated ${updated.name} plan to ${PLAN_LABELS[nextPlan] || nextPlan}.`);
+      const ov = await fetchPlatformOverview();
+      setOverview(ov);
+    } catch (err) {
+      setPageError(err?.message || "Could not update subscription plan.");
+    } finally {
+      setBusyStoreId(null);
+    }
+  };
+
+  const openManageModal = async (store) => {
+    setSelectedDetail({ pharmacy: store, medicines: [], logs: [] });
+    setEditDraft({
+      name: store.name || "",
+      hospital_name: store.hospital_name || "",
+      pharmacy_type: store.pharmacy_type || "RETAIL",
+      license_no: store.license_no || "",
+      second_license_no: store.second_license_no || "",
+      license_holder_name: store.license_holder_name || "",
+      district: store.district || "",
+      state: store.state || "",
+      pincode: store.pincode || "",
+      phone: store.phone || "",
+      email: store.email || "",
+      opening_hours: store.opening_hours || "",
+      address: store.address || "",
+      plan_type: store.plan_type || "TRIAL",
+      is_active: Boolean(store.is_active),
+    });
+    setConfirmDeleteId(null);
+    setDetailLoading(true);
+    try {
+      const detail = await fetchPlatformPharmacyDetail(store.id);
+      setSelectedDetail(detail);
+    } catch (err) {
+      setPageError(err?.message || "Could not load store details.");
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleSaveModalEdit = async (e) => {
+    e.preventDefault();
+    if (!selectedDetail?.pharmacy || !editDraft) return;
+    setSavingEdit(true);
+    setPageError("");
+    setToast("");
+    try {
+      const updated = await updatePlatformPharmacy(
+        selectedDetail.pharmacy.id,
+        editDraft
+      );
+      setSelectedDetail((prev) => (prev ? { ...prev, pharmacy: updated } : prev));
+      setPharmacies((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setToast(`Saved changes for ${updated.name}.`);
+      const ov = await fetchPlatformOverview();
+      setOverview(ov);
+    } catch (err) {
+      setPageError(err?.message || "Failed to update pharmacy.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleModalRegenerateQr = async () => {
+    if (!selectedDetail?.pharmacy) return;
+    setModalActionBusy("qr");
+    setPageError("");
+    setToast("");
+    try {
+      const updated = await regeneratePlatformPharmacyQr(selectedDetail.pharmacy.id);
+      setSelectedDetail((prev) => (prev ? { ...prev, pharmacy: updated } : prev));
+      setPharmacies((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setToast(`Regenerated Counter QR for ${updated.name}.`);
+    } catch (err) {
+      setPageError(err?.message || "Failed to regenerate QR.");
+    } finally {
+      setModalActionBusy("");
+    }
+  };
+
+  const handleModalSendEmail = async () => {
+    if (!selectedDetail?.pharmacy) return;
+    setModalActionBusy("email");
+    setPageError("");
+    setToast("");
+    try {
+      const res = await sendPlatformPharmacyEmail(selectedDetail.pharmacy.id);
+      setToast(res?.detail || "Portal email sent to store owner.");
+    } catch (err) {
+      setPageError(err?.message || "Failed to send portal email.");
+    } finally {
+      setModalActionBusy("");
+    }
+  };
+
+  const handleDeleteStore = async (storeId) => {
+    setModalActionBusy("delete");
+    setPageError("");
+    setToast("");
+    try {
+      await deletePlatformPharmacy(storeId);
+      setPharmacies((prev) => prev.filter((item) => item.id !== storeId));
+      setSelectedDetail(null);
+      setConfirmDeleteId(null);
+      setToast("Pharmacy store deleted from MedDisclose.");
+      const ov = await fetchPlatformOverview();
+      setOverview(ov);
+    } catch (err) {
+      setPageError(err?.message || "Failed to delete pharmacy.");
+    } finally {
+      setModalActionBusy("");
+    }
+  };
+
+  const filteredLocalPharmacies = useMemo(() => {
+    if (!overview?.isDemoFallback) return pharmacies;
+    const q = searchQuery.trim().toLowerCase();
+    return pharmacies.filter((p) => {
+      if (statusFilter === "true" && !p.is_active) return false;
+      if (statusFilter === "false" && p.is_active) return false;
+      if (typeFilter !== "all" && p.pharmacy_type !== typeFilter) return false;
+      if (planFilter !== "all" && p.plan_type !== planFilter) return false;
+      if (complianceFilter === "compliant" && !p.is_weekly_compliant) return false;
+      if (complianceFilter === "overdue" && p.is_weekly_compliant) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.hospital_name || "").toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q) ||
+        (p.license_no || "").toLowerCase().includes(q) ||
+        (p.district || "").toLowerCase().includes(q)
+      );
+    });
+  }, [
+    overview?.isDemoFallback,
+    pharmacies,
+    searchQuery,
+    statusFilter,
+    typeFilter,
+    planFilter,
+    complianceFilter,
+  ]);
+
+  const overdueStores = useMemo(
+    () => pharmacies.filter((p) => !p.is_weekly_compliant),
+    [pharmacies]
+  );
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f3f6f5] text-slate-600">
+        <Loader2 className="h-7 w-7 animate-spin text-emerald-700" />
+      </div>
+    );
+  }
+
+  // Unauthenticated -> MedDisclose Platform Admin Sign-In Gate
+  if (isConfigured && !user) {
+    return (
+      <div className="flex min-h-screen flex-col justify-center bg-gradient-to-b from-[#eefbf5] to-[#f3f6f5] px-4 py-10">
+        <div className="mx-auto w-full max-w-md space-y-5">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-emerald-800"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to MedDisclose Home</span>
+          </Link>
+
+          <div className="rounded-3xl border border-emerald-200/80 bg-white p-6 shadow-sm sm:p-8">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-emerald-300 shadow-xs">
+                <Lock className="h-5 w-5" />
+              </span>
+              <div>
+                <h1 className="text-lg font-extrabold text-slate-900">
+                  MedDisclose Platform Admin
+                </h1>
+                <p className="text-xs text-slate-500">
+                  Superuser sign-in to manage all registered stores &amp; hospitals
+                </p>
+              </div>
+            </div>
+
+            {loginError && (
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-800">
+                {loginError}
+              </div>
+            )}
+
+            <form onSubmit={handleAdminLogin} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="platform-admin-id"
+                  className="block text-xs font-bold text-slate-700"
+                >
+                  Admin Username or Email
+                </label>
+                <input
+                  id="platform-admin-id"
+                  type="text"
+                  required
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="admin@meddisclose.in or superuser"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="platform-admin-pw"
+                  className="block text-xs font-bold text-slate-700"
+                >
+                  Password
+                </label>
+                <input
+                  id="platform-admin-pw"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginBusy}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-sm font-extrabold text-white shadow-xs hover:bg-slate-800 disabled:opacity-60"
+              >
+                {loginBusy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <LogIn className="h-4 w-4 text-emerald-300" />
+                )}
+                <span>Sign In to MedDisclose Admin</span>
+              </button>
+            </form>
+
+            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-600">
+              <span>Pharmacy store owner?</span>
+              <Link to="/login" className="font-bold text-emerald-700 hover:underline">
+                Go to Store Login ↗
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Authenticated as non-staff user -> Access Denied Gate
+  if (accessDenied) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f3f6f5] p-4">
+        <div className="w-full max-w-md rounded-3xl border border-rose-200 bg-white p-7 text-center shadow-sm">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+            <ShieldAlert className="h-6 w-6" />
+          </span>
+          <h1 className="mt-3 text-lg font-extrabold text-slate-900">
+            Platform Admin Access Required
+          </h1>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+            Signed in as{" "}
+            <span className="font-bold text-slate-900">
+              {user?.email || user?.username}
+            </span>
+            . This portal is restricted to MedDisclose staff / superuser
+            accounts.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <Link
+              to="/admin"
+              className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+            >
+              Open Store Admin
+            </Link>
+            <button
+              type="button"
+              onClick={signOut}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Switch Account</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f3f6f5] text-slate-900">
+      {/* Top MedDisclose Platform Admin Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950 text-white shadow-sm">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm font-extrabold tracking-tight text-white sm:text-base">
+                  MedDisclose UP — Platform Admin Panel
+                </h1>
+                {overview?.isDemoFallback && (
+                  <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-400/40">
+                    Demo Preview
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400">
+                {user?.email || user?.username || "Platform Administrator"} • Multi-tenant Store &amp; UPFSDA Oversight
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={loadPlatformData}
+              disabled={loadingData}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loadingData ? "animate-spin" : ""}`}
+              />
+              <span>Refresh</span>
+            </button>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 font-bold text-emerald-300 hover:bg-slate-800"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>Public Portal</span>
+            </Link>
+            {user && (
+              <button
+                type="button"
+                onClick={signOut}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-950/50 px-3 py-1.5 font-bold text-rose-200 hover:bg-rose-900/60"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign Out</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+        {/* Notifications */}
+        {toast && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900 shadow-2xs">
+            <span className="inline-flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+              <span>{toast}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setToast("")}
+              className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {pageError && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-900 shadow-2xs">
+            <span>{pageError}</span>
+            <button
+              type="button"
+              onClick={() => setPageError("")}
+              className="rounded-lg p-1 text-rose-700 hover:bg-rose-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* KPI Overview Cards */}
+        {overview && (
+          <section
+            aria-label="Platform Overview KPIs"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Registered Stores
+                </span>
+                <Store className="h-4 w-4 text-emerald-700" />
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
+                {overview.total_pharmacies}
+              </div>
+              <div className="mt-2 flex items-center gap-2 text-[11px] font-bold">
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
+                  {overview.active_pharmacies} Active
+                </span>
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-rose-800">
+                  {overview.inactive_pharmacies} Suspended
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Weekly Compliance (≤7d)
+                </span>
+                <FileCheck2 className="h-4 w-4 text-teal-700" />
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
+                {overview.weekly_compliant_count}
+                <span className="ml-1.5 text-xs font-semibold text-slate-500">
+                  / {overview.total_pharmacies}
+                </span>
+              </div>
+              <div className="mt-2 flex items-center gap-2 text-[11px] font-bold">
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
+                  Compliant: {overview.weekly_compliant_count}
+                </span>
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">
+                  Overdue: {overview.overdue_count}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Retail vs Hospital &amp; Plans
+                </span>
+                <Building2 className="h-4 w-4 text-sky-700" />
+              </div>
+              <div className="mt-2 text-sm font-extrabold text-slate-900">
+                {overview.retail_count} Retail • {overview.hospital_count} Hospital
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+                  Trial: {overview.plan_breakdown?.TRIAL ?? 0}
+                </span>
+                <span className="rounded-full bg-teal-50 px-2 py-0.5 text-teal-800">
+                  Retail Yr: {overview.plan_breakdown?.RETAIL_ANNUAL ?? 0}
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">
+                  Hospital Yr: {overview.plan_breakdown?.HOSPITAL_ANNUAL ?? 0}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Catalog Medicines
+                </span>
+                <Package className="h-4 w-4 text-emerald-700" />
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums">
+                {overview.total_medicines}
+              </div>
+              <div className="mt-2 flex items-center gap-2 text-[11px] font-bold">
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
+                  {overview.in_stock_medicines} In Stock
+                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">
+                  {overview.out_of_stock_medicines} Out
+                </span>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Section Tabs */}
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab("stores")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "stores"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Store className="h-4 w-4" />
+            <span>All Pharmacies &amp; Hospitals ({filteredLocalPharmacies.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("logs")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "logs"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Activity className="h-4 w-4" />
+            <span>Compliance &amp; Audit Logs</span>
+            {overdueStores.length > 0 && (
+              <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-slate-950">
+                {overdueStores.length} overdue
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* TAB 1: ALL PHARMACIES & HOSPITALS */}
+        {activeTab === "stores" && (
+          <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
+            {/* Search & Filters */}
+            <div className="space-y-3 border-b border-slate-200 p-4 sm:p-5">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search store name, hospital, slug, license no., district, owner email..."
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-10 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none sm:text-sm"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-200"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <select
+                    aria-label="Filter by status"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 font-bold text-slate-700 focus:border-emerald-600 focus:outline-none"
+                  >
+                    <option value="all">All Status</option>
+                    <option value="true">Active Only</option>
+                    <option value="false">Suspended Only</option>
+                  </select>
+
+                  <select
+                    aria-label="Filter by store category"
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value)}
+                    className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 font-bold text-slate-700 focus:border-emerald-600 focus:outline-none"
+                  >
+                    <option value="all">Retail &amp; Hospital</option>
+                    <option value="RETAIL">Retail Only</option>
+                    <option value="HOSPITAL">Hospital Only</option>
+                  </select>
+
+                  <select
+                    aria-label="Filter by plan"
+                    value={planFilter}
+                    onChange={(e) => setPlanFilter(e.target.value)}
+                    className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 font-bold text-slate-700 focus:border-emerald-600 focus:outline-none"
+                  >
+                    <option value="all">All Plans</option>
+                    <option value="TRIAL">Free Trial</option>
+                    <option value="RETAIL_ANNUAL">Retail Annual</option>
+                    <option value="HOSPITAL_ANNUAL">Hospital Annual</option>
+                  </select>
+
+                  <select
+                    aria-label="Filter by weekly compliance"
+                    value={complianceFilter}
+                    onChange={(e) => setComplianceFilter(e.target.value)}
+                    className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 font-bold text-slate-700 focus:border-emerald-600 focus:outline-none"
+                  >
+                    <option value="all">All Compliance</option>
+                    <option value="compliant">Weekly Compliant</option>
+                    <option value="overdue">Update Overdue</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Store Table */}
+            {loadingData && pharmacies.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 py-16 text-xs font-bold text-slate-500">
+                <Loader2 className="h-5 w-5 animate-spin text-emerald-700" />
+                <span>Loading registered pharmacies...</span>
+              </div>
+            ) : filteredLocalPharmacies.length === 0 ? (
+              <div className="py-14 text-center text-xs text-slate-500">
+                <p className="font-bold text-slate-700">No stores match your filters.</p>
+                <p className="mt-1">Try clearing the search query or filter dropdowns.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                      <th className="px-4 py-3.5">Store &amp; Hospital</th>
+                      <th className="px-4 py-3.5">Drug Licenses</th>
+                      <th className="px-4 py-3.5">Location &amp; Owner</th>
+                      <th className="px-4 py-3.5">Pharmacist</th>
+                      <th className="px-4 py-3.5 text-center">Stock &amp; Sync</th>
+                      <th className="px-4 py-3.5">Plan</th>
+                      <th className="px-4 py-3.5 text-center">Status</th>
+                      <th className="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredLocalPharmacies.map((store) => {
+                      const isBusy = busyStoreId === store.id;
+                      const pharm = store.active_pharmacist;
+                      return (
+                        <tr
+                          key={store.id}
+                          className="transition-colors hover:bg-emerald-50/30"
+                        >
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-3">
+                              <StoreLogo
+                                storeName={store.name}
+                                logoUrl={store.store_logo_url}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <div className="font-extrabold text-slate-900">
+                                  {store.name}
+                                </div>
+                                {store.hospital_name && (
+                                  <div className="mt-0.5 flex items-center gap-1 text-[11px] font-bold text-teal-800">
+                                    <Building2 className="h-3 w-3 shrink-0" />
+                                    <span className="truncate">{store.hospital_name}</span>
+                                  </div>
+                                )}
+                                <div className="mt-0.5 flex items-center gap-1.5">
+                                  <a
+                                    href={`/${store.slug}/home`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="font-mono text-[11px] font-bold text-emerald-700 hover:underline"
+                                  >
+                                    /{store.slug}/home
+                                  </a>
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                                    {store.pharmacy_type}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            <div className="font-mono font-bold text-slate-800">
+                              {store.license_no}
+                            </div>
+                            {store.second_license_no && (
+                              <div className="mt-0.5 font-mono text-[11px] font-semibold text-teal-800">
+                                2nd: {store.second_license_no}
+                              </div>
+                            )}
+                            <div className="mt-0.5 text-[11px] text-slate-500">
+                              {store.license_holder_name}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            <div className="font-semibold text-slate-800">
+                              {store.district}, {store.state}{" "}
+                              {store.pincode ? `- ${store.pincode}` : ""}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-slate-500">
+                              {store.owner_email || store.email || "—"}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {store.phone}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            {pharm ? (
+                              <div className="flex items-center gap-2">
+                                <PharmacistAvatar
+                                  name={pharm.name}
+                                  photoUrl={pharm.photo_url}
+                                />
+                                <div>
+                                  <div className="font-bold text-slate-900">
+                                    {pharm.name}
+                                  </div>
+                                  <div className="font-mono text-[11px] text-emerald-800">
+                                    {pharm.registration_no}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">None assigned</span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5 text-center">
+                            <div className="font-extrabold text-slate-900">
+                              {store.medicines_count ?? 0} meds
+                            </div>
+                            <span
+                              className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                store.is_weekly_compliant
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-amber-100 text-amber-800"
+                              }`}
+                            >
+                              {store.is_weekly_compliant ? "Compliant" : "Overdue"}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            <select
+                              aria-label={`Plan for ${store.name}`}
+                              disabled={isBusy}
+                              value={store.plan_type}
+                              onChange={(e) => handlePlanChange(store, e.target.value)}
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-bold text-slate-800 focus:border-emerald-600 focus:outline-none disabled:opacity-60"
+                            >
+                              <option value="TRIAL">Free Trial</option>
+                              <option value="RETAIL_ANNUAL">Retail ₹1,499/yr</option>
+                              <option value="HOSPITAL_ANNUAL">Hospital ₹2,999/yr</option>
+                            </select>
+                          </td>
+
+                          <td className="px-4 py-3.5 text-center">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleToggleActive(store)}
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors disabled:opacity-60 ${
+                                store.is_active
+                                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                                  : "bg-rose-100 text-rose-800 hover:bg-rose-200"
+                              }`}
+                            >
+                              {store.is_active ? "Active" : "Suspended"}
+                            </button>
+                          </td>
+
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openManageModal(store)}
+                                className="rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                              >
+                                Inspect / Edit
+                              </button>
+                              <a
+                                href={`/${store.slug}/home`}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Open public QR page"
+                                className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </a>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 2: COMPLIANCE & AUDIT LOGS */}
+        {activeTab === "logs" && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Overdue Stores Alert List */}
+            <section className="rounded-3xl border border-amber-200 bg-white p-5 shadow-xs lg:col-span-5">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  Weekly Update Overdue ({overdueStores.length})
+                </h2>
+              </div>
+
+              {overdueStores.length === 0 ? (
+                <div className="py-10 text-center text-xs font-semibold text-emerald-700">
+                  All registered stores are compliant with the 7-day weekly stock update requirement.
+                </div>
+              ) : (
+                <ul className="mt-3 divide-y divide-slate-100">
+                  {overdueStores.map((store) => (
+                    <li key={store.id} className="flex items-center justify-between gap-3 py-3 text-xs">
+                      <div className="min-w-0">
+                        <p className="truncate font-extrabold text-slate-900">
+                          {store.name}
+                        </p>
+                        {store.hospital_name && (
+                          <p className="truncate text-[11px] font-bold text-teal-800">
+                            {store.hospital_name}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-slate-500">
+                          Last update: {formatDateTime(store.last_stock_updated_at)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openManageModal(store)}
+                        className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+                      >
+                        Inspect
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Recent Stock Update Logs */}
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <ClipboardList className="h-4 w-4 text-emerald-700" />
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  Recent Platform Stock Sync Logs
+                </h2>
+              </div>
+
+              {(overview?.recent_logs || []).length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  No stock sync logs recorded yet.
+                </div>
+              ) : (
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                        <th className="py-2 pr-3">Store</th>
+                        <th className="py-2 pr-3">Type</th>
+                        <th className="py-2 pr-3 text-right">Records</th>
+                        <th className="py-2 pr-3">Remarks</th>
+                        <th className="py-2 text-right">Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {overview.recent_logs.map((log) => (
+                        <tr key={log.id}>
+                          <td className="py-2.5 pr-3">
+                            <div className="font-bold text-slate-900">
+                              {log.pharmacy_name}
+                            </div>
+                            <div className="font-mono text-[10px] text-emerald-700">
+                              /{log.pharmacy_slug}
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                              {log.update_type}
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono font-bold text-slate-900">
+                            {log.records_processed}
+                          </td>
+                          <td className="py-2.5 pr-3 text-slate-600">
+                            {log.remarks || "—"}
+                          </td>
+                          <td className="py-2.5 text-right whitespace-nowrap text-[11px] text-slate-500">
+                            {formatDateTime(log.created_at)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+
+      {/* Store Inspect & Edit Modal */}
+      {selectedDetail && editDraft && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+        >
+          <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-slate-950 px-5 py-4 text-white">
+              <div className="flex items-center gap-3">
+                <StoreLogo
+                  storeName={selectedDetail.pharmacy.name}
+                  logoUrl={selectedDetail.pharmacy.store_logo_url}
+                  size="sm"
+                />
+                <div>
+                  <h3 className="text-sm font-extrabold sm:text-base">
+                    {selectedDetail.pharmacy.name}
+                  </h3>
+                  <p className="font-mono text-[11px] text-emerald-300">
+                    /{selectedDetail.pharmacy.slug}/home • Owner:{" "}
+                    {selectedDetail.pharmacy.owner_email ||
+                      selectedDetail.pharmacy.owner_username ||
+                      "—"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDetail(null)}
+                aria-label="Close modal"
+                className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-5 p-5 text-xs">
+              {/* Quick Credentials, QR & Documents Strip */}
+              <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Counter QR &amp; Actions
+                  </p>
+                  {selectedDetail.pharmacy.qr_code_url ? (
+                    <img
+                      src={selectedDetail.pharmacy.qr_code_url}
+                      alt="Counter QR"
+                      className="h-24 w-24 rounded-xl border border-slate-200 bg-white p-1 object-contain"
+                    />
+                  ) : (
+                    <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                      <QrCode className="h-8 w-8" />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={Boolean(modalActionBusy)}
+                      onClick={handleModalRegenerateQr}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-60"
+                    >
+                      <QrCode className="h-3 w-3" />
+                      <span>Regenerate QR</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(modalActionBusy)}
+                      onClick={handleModalSendEmail}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                    >
+                      <Mail className="h-3 w-3" />
+                      <span>Email Owner</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Drug License Document
+                  </p>
+                  {selectedDetail.pharmacy.license_document_url ? (
+                    <>
+                      {isImageUrl(selectedDetail.pharmacy.license_document_url) && (
+                        <img
+                          src={selectedDetail.pharmacy.license_document_url}
+                          alt="License document"
+                          className="h-24 w-full rounded-xl border border-slate-200 bg-white object-contain"
+                        />
+                      )}
+                      <a
+                        href={selectedDetail.pharmacy.license_document_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-teal-700 hover:underline"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open License File</span>
+                      </a>
+                    </>
+                  ) : (
+                    <p className="text-slate-400">No document uploaded</p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Appointed Pharmacist
+                  </p>
+                  {selectedDetail.pharmacy.active_pharmacist ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2.5">
+                        <PharmacistAvatar
+                          name={selectedDetail.pharmacy.active_pharmacist.name}
+                          photoUrl={selectedDetail.pharmacy.active_pharmacist.photo_url}
+                        />
+                        <div>
+                          <p className="font-extrabold text-slate-900">
+                            {selectedDetail.pharmacy.active_pharmacist.name}
+                          </p>
+                          <p className="font-mono text-[11px] text-emerald-800">
+                            {selectedDetail.pharmacy.active_pharmacist.registration_no}
+                          </p>
+                        </div>
+                      </div>
+                      {selectedDetail.pharmacy.active_pharmacist.certificate_doc_url && (
+                        <a
+                          href={
+                            selectedDetail.pharmacy.active_pharmacist
+                              .certificate_doc_url
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Open Pharmacist Cert</span>
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-slate-400">No pharmacist linked</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Edit Store Form */}
+              <form onSubmit={handleSaveModalEdit} className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Pharmacy Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editDraft.name}
+                      onChange={(e) =>
+                        setEditDraft({ ...editDraft, name: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Hospital Name
+                    </label>
+                    <input
+                      type="text"
+                      value={editDraft.hospital_name}
+                      onChange={(e) =>
+                        setEditDraft({
+                          ...editDraft,
+                          hospital_name: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Drug License Number
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editDraft.license_no}
+                      onChange={(e) =>
+                        setEditDraft({ ...editDraft, license_no: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Second Drug License Number
+                    </label>
+                    <input
+                      type="text"
+                      value={editDraft.second_license_no}
+                      onChange={(e) =>
+                        setEditDraft({
+                          ...editDraft,
+                          second_license_no: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Category
+                    </label>
+                    <select
+                      value={editDraft.pharmacy_type}
+                      onChange={(e) =>
+                        setEditDraft({
+                          ...editDraft,
+                          pharmacy_type: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    >
+                      <option value="RETAIL">Retail Medical Store</option>
+                      <option value="HOSPITAL">Hospital / In-Patient Pharmacy</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Subscription Plan
+                    </label>
+                    <select
+                      value={editDraft.plan_type}
+                      onChange={(e) =>
+                        setEditDraft({ ...editDraft, plan_type: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    >
+                      <option value="TRIAL">Free Trial</option>
+                      <option value="RETAIL_ANNUAL">Retail ₹1,499/yr</option>
+                      <option value="HOSPITAL_ANNUAL">Hospital ₹2,999/yr</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      License Holder Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editDraft.license_holder_name}
+                      onChange={(e) =>
+                        setEditDraft({
+                          ...editDraft,
+                          license_holder_name: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Phone
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editDraft.phone}
+                      onChange={(e) =>
+                        setEditDraft({ ...editDraft, phone: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      District
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editDraft.district}
+                      onChange={(e) =>
+                        setEditDraft({ ...editDraft, district: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      PIN Code
+                    </label>
+                    <input
+                      type="text"
+                      value={editDraft.pincode}
+                      onChange={(e) =>
+                        setEditDraft({ ...editDraft, pincode: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Premises Address
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={editDraft.address}
+                    onChange={(e) =>
+                      setEditDraft({ ...editDraft, address: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 font-bold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={editDraft.is_active}
+                      onChange={(e) =>
+                        setEditDraft({
+                          ...editDraft,
+                          is_active: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>Store Active (Public QR Portal Live)</span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {confirmDeleteId === selectedDetail.pharmacy.id ? (
+                      <div className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5">
+                        <span className="font-bold text-rose-800">
+                          Confirm delete?
+                        </span>
+                        <button
+                          type="button"
+                          disabled={modalActionBusy === "delete"}
+                          onClick={() =>
+                            handleDeleteStore(selectedDetail.pharmacy.id)
+                          }
+                          className="rounded-lg bg-rose-700 px-2.5 py-1 font-bold text-white hover:bg-rose-800"
+                        >
+                          Yes, Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-lg border border-slate-300 bg-white px-2 py-1 font-bold text-slate-700"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmDeleteId(selectedDetail.pharmacy.id)
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 font-bold text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete Store</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={savingEdit}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 font-extrabold text-white hover:bg-emerald-800 disabled:opacity-60"
+                    >
+                      {savingEdit ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Save className="h-3.5 w-3.5" />
+                      )}
+                      <span>Save Changes</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {/* Store Medicines Snapshot */}
+              <div className="border-t border-slate-100 pt-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h4 className="font-extrabold text-slate-900">
+                    Listed Medicines Snapshot ({selectedDetail.medicines?.length || 0})
+                  </h4>
+                  {detailLoading && (
+                    <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
+                  )}
+                </div>
+                {(selectedDetail.medicines || []).length > 0 ? (
+                  <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200">
+                    <table className="w-full border-collapse text-left text-[11px]">
+                      <thead className="sticky top-0 bg-slate-50 font-bold text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2">Brand</th>
+                          <th className="px-3 py-2">Manufacturer</th>
+                          <th className="px-3 py-2 text-right">PTR</th>
+                          <th className="px-3 py-2 text-right">PTC</th>
+                          <th className="px-3 py-2 text-center">Stock</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {selectedDetail.medicines.slice(0, 50).map((m) => (
+                          <tr key={m.id}>
+                            <td className="px-3 py-1.5 font-bold text-slate-900">
+                              {m.brand_name}
+                            </td>
+                            <td className="px-3 py-1.5 text-slate-600">
+                              {m.manufacturer_name}
+                            </td>
+                            <td className="px-3 py-1.5 text-right font-mono">
+                              ₹{m.ptr_price}
+                            </td>
+                            <td className="px-3 py-1.5 text-right font-mono font-bold text-emerald-800">
+                              ₹{m.ptc_price}
+                            </td>
+                            <td className="px-3 py-1.5 text-center">
+                              {m.in_stock ? "Available" : "Out"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    {detailLoading
+                      ? "Loading store medicines..."
+                      : "No medicines listed for this store yet."}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

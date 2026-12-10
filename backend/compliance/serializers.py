@@ -587,3 +587,110 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
                     pharmacist.save()
 
         return instance
+
+
+class PlatformPharmacySerializer(serializers.ModelSerializer):
+    """Serializer for MedDisclose Platform Admins to inspect and manage any pharmacy."""
+
+    slug = serializers.SlugField(read_only=True)
+    license_document_url = serializers.SerializerMethodField()
+    store_logo_url = serializers.SerializerMethodField()
+    hospital_logo_url = serializers.SerializerMethodField()
+    qr_code_url = serializers.SerializerMethodField()
+    public_url = serializers.CharField(read_only=True)
+    is_weekly_compliant = serializers.BooleanField(read_only=True)
+    owner_email = serializers.EmailField(source="owner.email", read_only=True)
+    owner_username = serializers.CharField(source="owner.username", read_only=True)
+    active_pharmacist = serializers.SerializerMethodField()
+    medicines_count = serializers.SerializerMethodField()
+    in_stock_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Pharmacy
+        fields = [
+            "id",
+            "slug",
+            "name",
+            "pharmacy_type",
+            "hospital_name",
+            "license_no",
+            "second_license_no",
+            "license_holder_name",
+            "license_document_url",
+            "store_logo_url",
+            "hospital_logo_url",
+            "address",
+            "pincode",
+            "district",
+            "state",
+            "phone",
+            "email",
+            "opening_hours",
+            "qr_code_url",
+            "public_url",
+            "plan_type",
+            "is_active",
+            "last_stock_updated_at",
+            "is_weekly_compliant",
+            "owner_email",
+            "owner_username",
+            "active_pharmacist",
+            "medicines_count",
+            "in_stock_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "slug",
+            "last_stock_updated_at",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_license_document_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.license_document)
+
+    def get_store_logo_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.store_logo)
+
+    def get_hospital_logo_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.hospital_logo)
+
+    def get_qr_code_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.qr_code)
+
+    def get_active_pharmacist(self, obj):
+        pharmacist = obj.pharmacists.filter(is_active=True).first()
+        if not pharmacist:
+            return None
+        return PharmacistSerializer(pharmacist, context=self.context).data
+
+    def get_medicines_count(self, obj):
+        return getattr(obj, "annotated_medicines_count", None) or obj.medicines.count()
+
+    def get_in_stock_count(self, obj):
+        return getattr(obj, "annotated_in_stock_count", None) or obj.medicines.filter(
+            in_stock=True
+        ).count()
+
+
+class PlatformStockLogSerializer(serializers.ModelSerializer):
+    pharmacy_id = serializers.IntegerField(source="pharmacy.id", read_only=True)
+    pharmacy_name = serializers.CharField(source="pharmacy.name", read_only=True)
+    pharmacy_slug = serializers.CharField(source="pharmacy.slug", read_only=True)
+    hospital_name = serializers.CharField(source="pharmacy.hospital_name", read_only=True)
+
+    class Meta:
+        model = StockUpdateLog
+        fields = [
+            "id",
+            "pharmacy_id",
+            "pharmacy_name",
+            "pharmacy_slug",
+            "hospital_name",
+            "update_type",
+            "records_processed",
+            "remarks",
+            "created_at",
+        ]

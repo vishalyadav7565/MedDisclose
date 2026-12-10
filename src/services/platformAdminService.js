@@ -1,0 +1,167 @@
+import { djangoFetch, isDjangoApiConfigured } from "../lib/djangoApi";
+import { INITIAL_STORES } from "../data/sampleData";
+
+export async function fetchPlatformOverview() {
+  if (!isDjangoApiConfigured) {
+    const totalMedicines = INITIAL_STORES.reduce(
+      (sum, s) => sum + (s.medicines?.length || 0),
+      0
+    );
+    const inStock = INITIAL_STORES.reduce(
+      (sum, s) =>
+        sum +
+        (s.medicines || []).filter((m) => m.stockStatus === "Available").length,
+      0
+    );
+    return {
+      total_pharmacies: INITIAL_STORES.length,
+      active_pharmacies: INITIAL_STORES.length,
+      inactive_pharmacies: 0,
+      retail_count: INITIAL_STORES.filter(
+        (s) => !String(s.pharmacyType || "").toLowerCase().includes("hospital")
+      ).length,
+      hospital_count: INITIAL_STORES.filter((s) =>
+        String(s.pharmacyType || "").toLowerCase().includes("hospital")
+      ).length,
+      weekly_compliant_count: INITIAL_STORES.length,
+      overdue_count: 0,
+      total_medicines: totalMedicines,
+      in_stock_medicines: inStock,
+      out_of_stock_medicines: totalMedicines - inStock,
+      plan_breakdown: {
+        TRIAL: 0,
+        RETAIL_ANNUAL: 1,
+        HOSPITAL_ANNUAL: 1,
+      },
+      recent_logs: [],
+      isDemoFallback: true,
+    };
+  }
+
+  return djangoFetch("/api/platform/overview/", { auth: true });
+}
+
+export async function fetchPlatformPharmacies(filters = {}) {
+  if (!isDjangoApiConfigured) {
+    return INITIAL_STORES.map((s, idx) => ({
+      id: idx + 1,
+      slug: s.slug,
+      name: s.pharmacyName,
+      pharmacy_type: String(s.pharmacyType || "")
+        .toLowerCase()
+        .includes("hospital")
+        ? "HOSPITAL"
+        : "RETAIL",
+      hospital_name: s.hospitalName || "",
+      license_no: s.drugLicenseNumber,
+      second_license_no: s.secondDrugLicenseNumber || "",
+      license_holder_name: s.licenseHolderName,
+      license_document_url: s.licenseDocumentUrl || "",
+      store_logo_url: s.storeLogoUrl || "",
+      hospital_logo_url: s.hospitalLogoUrl || "",
+      address: s.premisesAddress,
+      pincode: s.pincode || "",
+      district: s.district || "Lucknow",
+      state: s.state || "Uttar Pradesh",
+      phone: s.phone,
+      email: s.email || "",
+      opening_hours: s.timings || "",
+      qr_code_url: "",
+      public_url: `/${s.slug}/home`,
+      plan_type: idx === 1 ? "HOSPITAL_ANNUAL" : "RETAIL_ANNUAL",
+      is_active: true,
+      last_stock_updated_at: new Date().toISOString(),
+      is_weekly_compliant: true,
+      owner_email: s.email || "",
+      owner_username: s.slug.toLowerCase(),
+      active_pharmacist: {
+        name: s.pharmacist?.name || "",
+        registration_no: s.pharmacist?.registrationNumber || "",
+        council_name: s.pharmacist?.qualification || "",
+        photo_url: s.pharmacist?.photoUrl || "",
+        certificate_doc_url: s.pharmacist?.certificateUrl || "",
+      },
+      medicines_count: s.medicines?.length || 0,
+      in_stock_count: (s.medicines || []).filter(
+        (m) => m.stockStatus === "Available"
+      ).length,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }));
+  }
+
+  const params = new URLSearchParams();
+  params.set("page_size", "100");
+  if (filters.search) params.set("search", filters.search.trim());
+  if (filters.is_active !== undefined && filters.is_active !== "all") {
+    params.set("is_active", filters.is_active);
+  }
+  if (filters.pharmacy_type && filters.pharmacy_type !== "all") {
+    params.set("pharmacy_type", filters.pharmacy_type);
+  }
+  if (filters.plan_type && filters.plan_type !== "all") {
+    params.set("plan_type", filters.plan_type);
+  }
+  if (filters.compliance && filters.compliance !== "all") {
+    params.set("compliance", filters.compliance);
+  }
+  if (filters.ordering) {
+    params.set("ordering", filters.ordering);
+  }
+
+  const data = await djangoFetch(`/api/platform/pharmacies/?${params.toString()}`, {
+    auth: true,
+  });
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+export async function fetchPlatformPharmacyDetail(pharmacyId) {
+  if (!isDjangoApiConfigured) {
+    const list = await fetchPlatformPharmacies();
+    const found = list.find((item) => item.id === pharmacyId) || list[0];
+    return { pharmacy: found, medicines: [], logs: [] };
+  }
+  return djangoFetch(`/api/platform/pharmacies/${pharmacyId}/`, { auth: true });
+}
+
+export async function updatePlatformPharmacy(pharmacyId, patch) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to update platform stores.");
+  }
+  return djangoFetch(`/api/platform/pharmacies/${pharmacyId}/`, {
+    method: "PATCH",
+    auth: true,
+    body: patch,
+  });
+}
+
+export async function deletePlatformPharmacy(pharmacyId) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to delete platform stores.");
+  }
+  return djangoFetch(`/api/platform/pharmacies/${pharmacyId}/`, {
+    method: "DELETE",
+    auth: true,
+  });
+}
+
+export async function regeneratePlatformPharmacyQr(pharmacyId) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to regenerate QR codes.");
+  }
+  return djangoFetch(`/api/platform/pharmacies/${pharmacyId}/regenerate-qr/`, {
+    method: "POST",
+    auth: true,
+  });
+}
+
+export async function sendPlatformPharmacyEmail(pharmacyId, email = "") {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to send portal emails.");
+  }
+  return djangoFetch(`/api/platform/pharmacies/${pharmacyId}/send-portal-email/`, {
+    method: "POST",
+    auth: true,
+    body: email ? { email } : {},
+  });
+}

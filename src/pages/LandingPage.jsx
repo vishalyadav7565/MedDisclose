@@ -1139,6 +1139,11 @@ export function LandingPage() {
                   </Link>
                 </li>
                 <li>
+                  <Link to="/meddisclose-admin" className="hover:text-emerald-300">
+                    MedDisclose Platform Admin
+                  </Link>
+                </li>
+                <li>
                   <Link
                     to="/DEMOMEDICALSTORE/home"
                     className="hover:text-emerald-300"

@@ -1,6 +1,6 @@
 import calendar
 import csv
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import re
@@ -8,7 +8,7 @@ import re
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -22,13 +22,15 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import MedicineStock, Pharmacy, StockUpdateLog
-from .permissions import IsPharmacyOwner
+from .permissions import IsPharmacyOwner, IsPlatformAdmin
 from .serializers import (
     AdminPharmacyProfileSerializer,
     LoginSerializer,
     MedicineStockSerializer,
     PharmacyDirectorySerializer,
     PharmacyPublicDetailSerializer,
+    PlatformPharmacySerializer,
+    PlatformStockLogSerializer,
     RegisterPharmacySerializer,
     StockUpdateLogSerializer,
 )
@@ -368,6 +370,8 @@ class RegisterPharmacyView(APIView):
                     "id": user.id,
                     "username": user.username,
                     "email": user.email,
+                    "is_staff": user.is_staff,
+                    "is_superuser": user.is_superuser,
                 },
                 "pharmacy": profile_data,
             },
@@ -402,6 +406,8 @@ class LoginPharmacyView(APIView):
                     "id": user.id,
                     "username": user.username,
                     "email": user.email,
+                    "is_staff": user.is_staff,
+                    "is_superuser": user.is_superuser,
                 },
                 "pharmacy": pharmacy_payload,
             },
@@ -831,6 +837,250 @@ class AdminSendPortalEmailView(APIView):
         return Response(
             {
                 "detail": f"Backpanel link and Counter QR Code sent to {target_email}.",
+                "sent_to": target_email,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+# ---------------------------------------------------------------------------
+# D. MedDisclose Platform Super-Admin Endpoints (Staff / Superuser Only)
+# ---------------------------------------------------------------------------
+
+
+class PlatformOverviewView(APIView):
+    """GET /api/platform/overview/ — Platform-wide KPIs & recent audit logs."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def get(self, request):
+        cutoff = timezone.now() - timedelta(days=7)
+        pharmacies_qs = Pharmacy.objects.all()
+
+        total_pharmacies = pharmacies_qs.count()
+        active_pharmacies = pharmacies_qs.filter(is_active=True).count()
+        inactive_pharmacies = total_pharmacies - active_pharmacies
+        retail_count = pharmacies_qs.filter(
+            pharmacy_type=Pharmacy.PharmacyType.RETAIL
+        ).count()
+        hospital_count = pharmacies_qs.filter(
+            pharmacy_type=Pharmacy.PharmacyType.HOSPITAL
+        ).count()
+        weekly_compliant_count = pharmacies_qs.filter(
+            last_stock_updated_at__gte=cutoff
+        ).count()
+        overdue_count = total_pharmacies - weekly_compliant_count
+
+        total_medicines = MedicineStock.objects.count()
+        in_stock_medicines = MedicineStock.objects.filter(in_stock=True).count()
+        out_of_stock_medicines = total_medicines - in_stock_medicines
+
+        plan_breakdown = {
+            "TRIAL": pharmacies_qs.filter(plan_type=Pharmacy.PlanType.TRIAL).count(),
+            "RETAIL_ANNUAL": pharmacies_qs.filter(
+                plan_type=Pharmacy.PlanType.RETAIL_ANNUAL
+            ).count(),
+            "HOSPITAL_ANNUAL": pharmacies_qs.filter(
+                plan_type=Pharmacy.PlanType.HOSPITAL_ANNUAL
+            ).count(),
+        }
+
+        recent_logs = StockUpdateLog.objects.select_related("pharmacy").order_by(
+            "-created_at"
+        )[:25]
+
+        return Response(
+            {
+                "total_pharmacies": total_pharmacies,
+                "active_pharmacies": active_pharmacies,
+                "inactive_pharmacies": inactive_pharmacies,
+                "retail_count": retail_count,
+                "hospital_count": hospital_count,
+                "weekly_compliant_count": weekly_compliant_count,
+                "overdue_count": overdue_count,
+                "total_medicines": total_medicines,
+                "in_stock_medicines": in_stock_medicines,
+                "out_of_stock_medicines": out_of_stock_medicines,
+                "plan_breakdown": plan_breakdown,
+                "recent_logs": PlatformStockLogSerializer(recent_logs, many=True).data,
+            }
+        )
+
+
+class PlatformPharmacyListView(generics.ListAPIView):
+    """GET /api/platform/pharmacies/ — List, search, and filter all registered stores."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+    serializer_class = PlatformPharmacySerializer
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = [
+        "name",
+        "hospital_name",
+        "slug",
+        "district",
+        "state",
+        "pincode",
+        "license_no",
+        "second_license_no",
+        "license_holder_name",
+        "phone",
+        "email",
+        "owner__email",
+        "owner__username",
+    ]
+    ordering_fields = [
+        "created_at",
+        "name",
+        "district",
+        "last_stock_updated_at",
+        "is_active",
+        "plan_type",
+    ]
+    ordering = ["-created_at"]
+
+    def get_queryset(self):
+        qs = (
+            Pharmacy.objects.select_related("owner")
+            .prefetch_related("pharmacists")
+            .annotate(
+                annotated_medicines_count=Count("medicines", distinct=True),
+                annotated_in_stock_count=Count(
+                    "medicines", filter=Q(medicines__in_stock=True), distinct=True
+                ),
+            )
+        )
+
+        is_active = (self.request.query_params.get("is_active") or "").strip().lower()
+        pharmacy_type = (self.request.query_params.get("pharmacy_type") or "").strip().upper()
+        plan_type = (self.request.query_params.get("plan_type") or "").strip().upper()
+        compliance = (self.request.query_params.get("compliance") or "").strip().lower()
+
+        if is_active in ("true", "1"):
+            qs = qs.filter(is_active=True)
+        elif is_active in ("false", "0"):
+            qs = qs.filter(is_active=False)
+
+        if pharmacy_type in (Pharmacy.PharmacyType.RETAIL, Pharmacy.PharmacyType.HOSPITAL):
+            qs = qs.filter(pharmacy_type=pharmacy_type)
+
+        if plan_type in (
+            Pharmacy.PlanType.TRIAL,
+            Pharmacy.PlanType.RETAIL_ANNUAL,
+            Pharmacy.PlanType.HOSPITAL_ANNUAL,
+        ):
+            qs = qs.filter(plan_type=plan_type)
+
+        cutoff = timezone.now() - timedelta(days=7)
+        if compliance == "compliant":
+            qs = qs.filter(last_stock_updated_at__gte=cutoff)
+        elif compliance == "overdue":
+            qs = qs.filter(
+                Q(last_stock_updated_at__isnull=True)
+                | Q(last_stock_updated_at__lt=cutoff)
+            )
+
+        return qs
+
+
+class PlatformPharmacyDetailView(APIView):
+    """GET / PATCH / DELETE /api/platform/pharmacies/<id>/ — Inspect, update, or remove a store."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def _get_pharmacy(self, pk):
+        return get_object_or_404(
+            Pharmacy.objects.select_related("owner").prefetch_related("pharmacists"),
+            pk=pk,
+        )
+
+    def get(self, request, pk):
+        pharmacy = self._get_pharmacy(pk)
+        medicines = pharmacy.medicines.all()[:200]
+        logs = pharmacy.update_logs.all()[:20]
+        return Response(
+            {
+                "pharmacy": PlatformPharmacySerializer(
+                    pharmacy, context={"request": request}
+                ).data,
+                "medicines": MedicineStockSerializer(medicines, many=True).data,
+                "logs": StockUpdateLogSerializer(logs, many=True).data,
+            }
+        )
+
+    def patch(self, request, pk):
+        pharmacy = self._get_pharmacy(pk)
+        serializer = PlatformPharmacySerializer(
+            pharmacy,
+            data=request.data,
+            partial=True,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def delete(self, request, pk):
+        pharmacy = self._get_pharmacy(pk)
+        owner = pharmacy.owner
+        with transaction.atomic():
+            if owner and not owner.is_staff and not owner.is_superuser:
+                owner.delete()
+            else:
+                pharmacy.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PlatformPharmacyRegenerateQRView(APIView):
+    """POST /api/platform/pharmacies/<id>/regenerate-qr/ — Regenerate store QR PNG."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request, pk):
+        pharmacy = get_object_or_404(Pharmacy, pk=pk)
+        pharmacy._generate_qr_code_image()
+        pharmacy.save(update_fields=["qr_code", "updated_at"])
+        return Response(
+            PlatformPharmacySerializer(pharmacy, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class PlatformPharmacySendEmailView(APIView):
+    """POST /api/platform/pharmacies/<id>/send-portal-email/ — Send portal & QR email to store owner."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request, pk):
+        pharmacy = get_object_or_404(
+            Pharmacy.objects.select_related("owner"), pk=pk
+        )
+        target_email = (
+            request.data.get("email")
+            or pharmacy.email
+            or getattr(pharmacy.owner, "email", "")
+            or ""
+        ).strip()
+        if not target_email:
+            return Response(
+                {"detail": "No registered email found for this pharmacy."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not pharmacy.qr_code:
+            pharmacy._generate_qr_code_image()
+            pharmacy.save(update_fields=["qr_code", "updated_at"])
+
+        try:
+            _send_pharmacy_portal_email(pharmacy, recipient_email=target_email)
+        except Exception as exc:
+            return Response(
+                {"detail": f"SMTP email delivery failed: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(
+            {
+                "detail": f"Portal link and Counter QR sent to {target_email}.",
                 "sent_to": target_email,
             },
             status=status.HTTP_200_OK,
