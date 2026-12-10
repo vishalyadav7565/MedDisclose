@@ -15,6 +15,8 @@ create table if not exists public.stores (
   second_drug_license_number text not null default '',
   license_holder_name text not null,
   license_document_url text not null default '',
+  store_logo_url text not null default '',
+  hospital_logo_url text not null default '',
   premises_address text not null,
   phone text not null,
   email text not null default '',

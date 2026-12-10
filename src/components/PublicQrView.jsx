@@ -443,9 +443,19 @@ export function PublicQrView({
           </nav>
 
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-bold text-slate-800">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-700 text-white">
-              <Store className="h-3 w-3" />
-            </span>
+            <StoreLogo
+              storeName={store.pharmacyName}
+              logoUrl={store.storeLogoUrl}
+              size="xs"
+            />
+            {store.hospitalLogoUrl && (
+              <StoreLogo
+                storeName={store.hospitalName || store.pharmacyName}
+                logoUrl={store.hospitalLogoUrl}
+                variant="hospital"
+                size="xs"
+              />
+            )}
             <span className="max-w-[180px] truncate sm:max-w-[260px]">
               {store.pharmacyName}
               {store.hospitalName ? ` • ${store.hospitalName}` : ""}
@@ -471,7 +481,21 @@ export function PublicQrView({
               </div>
 
               <div className="flex items-start gap-3.5">
-                <StoreLogo storeName={store.pharmacyName} />
+                <div className="flex shrink-0 items-center gap-2">
+                  <StoreLogo
+                    storeName={store.pharmacyName}
+                    logoUrl={store.storeLogoUrl}
+                    size="lg"
+                  />
+                  {store.hospitalLogoUrl && (
+                    <StoreLogo
+                      storeName={store.hospitalName || store.pharmacyName}
+                      logoUrl={store.hospitalLogoUrl}
+                      variant="hospital"
+                      size="lg"
+                    />
+                  )}
+                </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
@@ -1439,12 +1463,21 @@ export function PublicQrView({
             {/* Store & Compliance Identity */}
             <div className="space-y-3.5 lg:col-span-4">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-xs">
-                  <svg viewBox="0 0 40 40" className="h-6 w-6" aria-hidden="true">
-                    <rect x="16.5" y="7" width="7" height="26" rx="2.5" fill="#ffffff" />
-                    <rect x="7" y="16.5" width="26" height="7" rx="2.5" fill="#ffffff" />
-                  </svg>
-                </span>
+                <StoreLogo
+                  storeName={store.pharmacyName}
+                  logoUrl={store.storeLogoUrl}
+                  size="sm"
+                  className="ring-white/20"
+                />
+                {store.hospitalLogoUrl && (
+                  <StoreLogo
+                    storeName={store.hospitalName || store.pharmacyName}
+                    logoUrl={store.hospitalLogoUrl}
+                    variant="hospital"
+                    size="sm"
+                    className="ring-white/20"
+                  />
+                )}
                 <div>
                   <h3 className="text-sm font-extrabold tracking-tight text-white sm:text-base">
                     {store.pharmacyName}

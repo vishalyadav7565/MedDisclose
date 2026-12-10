@@ -3,6 +3,7 @@ from io import BytesIO
 import re
 
 import qrcode
+from PIL import Image, ImageDraw, ImageOps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
@@ -69,6 +70,16 @@ class Pharmacy(models.Model):
         blank=True,
         null=True,
     )
+    store_logo = models.ImageField(
+        upload_to="logos/stores/",
+        blank=True,
+        null=True,
+    )
+    hospital_logo = models.ImageField(
+        upload_to="logos/hospitals/",
+        blank=True,
+        null=True,
+    )
     address = models.TextField()
     pincode = models.CharField(max_length=10, blank=True, default="", db_index=True)
     district = models.CharField(max_length=120, db_index=True)
@@ -123,6 +134,28 @@ class Pharmacy(models.Model):
             counter += 1
         return candidate
 
+    def _read_logo_bytes(self, logo_field) -> bytes:
+        if not logo_field:
+            return b""
+        try:
+            file_obj = getattr(logo_field, "file", None)
+            if file_obj is not None:
+                pos = file_obj.tell() if hasattr(file_obj, "tell") else 0
+                if hasattr(file_obj, "seek"):
+                    file_obj.seek(0)
+                data = file_obj.read()
+                if hasattr(file_obj, "seek"):
+                    file_obj.seek(pos)
+                if data:
+                    return data
+        except Exception:
+            pass
+        try:
+            with logo_field.open("rb") as fh:
+                return fh.read()
+        except Exception:
+            return b""
+
     def _generate_qr_code_image(self) -> None:
         qr = qrcode.QRCode(
             version=None,
@@ -132,22 +165,63 @@ class Pharmacy(models.Model):
         )
         qr.add_data(self.public_url)
         qr.make(fit=True)
-        img = qr.make_image(fill_color="#0f172a", back_color="#ffffff")
+        img = qr.make_image(fill_color="#0f172a", back_color="#ffffff").convert("RGBA")
+
+        logo_field = self.store_logo or self.hospital_logo
+        raw_logo = self._read_logo_bytes(logo_field)
+        if raw_logo:
+            try:
+                logo_img = Image.open(BytesIO(raw_logo)).convert("RGBA")
+                qr_w, qr_h = img.size
+                max_logo = max(24, int(min(qr_w, qr_h) * 0.20))
+                logo_img = ImageOps.contain(
+                    logo_img, (max_logo, max_logo), Image.Resampling.LANCZOS
+                )
+                lw, lh = logo_img.size
+                pad = max(6, max_logo // 8)
+                box_w = lw + pad * 2
+                box_h = lh + pad * 2
+                box_x = (qr_w - box_w) // 2
+                box_y = (qr_h - box_h) // 2
+
+                overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+                draw = ImageDraw.Draw(overlay)
+                draw.rounded_rectangle(
+                    [box_x, box_y, box_x + box_w, box_y + box_h],
+                    radius=max(6, pad),
+                    fill=(255, 255, 255, 255),
+                    outline=(226, 232, 240, 255),
+                    width=2,
+                )
+                img = Image.alpha_composite(img, overlay)
+                img.paste(logo_img, (box_x + pad, box_y + pad), logo_img)
+            except Exception:
+                pass
 
         buffer = BytesIO()
-        img.save(buffer, format="PNG")
+        img.convert("RGB").save(buffer, format="PNG")
         filename = f"{self.slug}_qr.png"
         self.qr_code.save(filename, ContentFile(buffer.getvalue()), save=False)
 
     def save(self, *args, **kwargs):
+        logo_changed = False
         if self.pk:
-            original_slug = (
+            prev = (
                 Pharmacy.objects.filter(pk=self.pk)
-                .values_list("slug", flat=True)
+                .values("slug", "store_logo", "hospital_logo")
                 .first()
             )
-            if original_slug and self.slug != original_slug:
-                raise ValidationError("Pharmacy slug is immutable once created.")
+            if prev:
+                if prev["slug"] and self.slug != prev["slug"]:
+                    raise ValidationError("Pharmacy slug is immutable once created.")
+                if not kwargs.get("update_fields"):
+                    cur_store_logo = self.store_logo.name if self.store_logo else ""
+                    cur_hosp_logo = self.hospital_logo.name if self.hospital_logo else ""
+                    if (
+                        cur_store_logo != (prev["store_logo"] or "")
+                        or cur_hosp_logo != (prev["hospital_logo"] or "")
+                    ):
+                        logo_changed = True
         else:
             if not self.slug:
                 self.slug = self._generate_unique_slug()
@@ -156,7 +230,7 @@ class Pharmacy(models.Model):
                 if Pharmacy.objects.filter(slug__iexact=self.slug).exists():
                     self.slug = self._generate_unique_slug()
 
-        if not self.qr_code:
+        if not self.qr_code or logo_changed:
             self._generate_qr_code_image()
 
         super().save(*args, **kwargs)

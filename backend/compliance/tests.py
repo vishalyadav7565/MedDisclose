@@ -420,6 +420,8 @@ class MedDiscloseBackendTests(APITestCase):
             "pharmacist_name": "Ritu Sharma, B.Pharm",
             "pharmacist_registration_no": "UPPC/LKO/2026/007777",
             "pharmacist_photo": self._make_test_image("ritu.png"),
+            "store_logo": self._make_test_image("store_logo.png"),
+            "hospital_logo": self._make_test_image("hospital_logo.png"),
         }
         resp = self.client.post("/api/auth/register-pharmacy/", payload, format="multipart")
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
@@ -431,6 +433,8 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(
             resp.data["pharmacy"]["hospital_name"], "Awadh Multispeciality Hospital"
         )
+        self.assertTrue(bool(resp.data["pharmacy"]["store_logo_url"]))
+        self.assertTrue(bool(resp.data["pharmacy"]["hospital_logo_url"]))
 
         # Public store detail & directory search by second_license_no and hospital_name
         detail_resp = self.client.get("/api/public/store/DIRECTMEDICAL/")
@@ -441,6 +445,8 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(
             detail_resp.data["hospital_name"], "Awadh Multispeciality Hospital"
         )
+        self.assertTrue(bool(detail_resp.data["store_logo_url"]))
+        self.assertTrue(bool(detail_resp.data["hospital_logo_url"]))
 
         dir_resp = self.client.get(
             "/api/public/directory/?search=UP-32-20/21-2026-8888"
@@ -493,3 +499,19 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(
             patch_resp.data["hospital_name"], "Awadh Trauma & Medical Center"
         )
+
+        # Update & clear store_logo / hospital_logo via admin profile endpoint
+        old_qr_name = Pharmacy.objects.get(slug="DIRECTMEDICAL").qr_code.name
+        logo_patch = self.client.patch(
+            "/api/admin/pharmacy/profile/",
+            {
+                "store_logo": self._make_test_image("new_store_logo.png"),
+                "clear_hospital_logo": "true",
+            },
+            format="multipart",
+        )
+        self.assertEqual(logo_patch.status_code, status.HTTP_200_OK)
+        self.assertIn("new_store_logo", logo_patch.data["store_logo_url"])
+        self.assertEqual(logo_patch.data["hospital_logo_url"], "")
+        new_qr_name = Pharmacy.objects.get(slug="DIRECTMEDICAL").qr_code.name
+        self.assertNotEqual(old_qr_name, new_qr_name)

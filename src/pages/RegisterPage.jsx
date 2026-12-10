@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
+  Building2,
   Camera,
   CheckCircle2,
   FileCheck2,
@@ -70,6 +71,10 @@ export function RegisterPage() {
   const [timings, setTimings] = useState("Open Daily: 08:00 AM – 11:00 PM");
   const [licenseDocumentFile, setLicenseDocumentFile] = useState(null);
   const [licenseDocumentPreview, setLicenseDocumentPreview] = useState("");
+  const [storeLogoFile, setStoreLogoFile] = useState(null);
+  const [storeLogoPreview, setStoreLogoPreview] = useState("");
+  const [hospitalLogoFile, setHospitalLogoFile] = useState(null);
+  const [hospitalLogoPreview, setHospitalLogoPreview] = useState("");
 
   // 3. Pharmacist, Photo & Certificate State
   const [pharmacistName, setPharmacistName] = useState("");
@@ -95,6 +100,26 @@ export function RegisterPage() {
     setLicenseDocumentPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [licenseDocumentFile]);
+
+  useEffect(() => {
+    if (!storeLogoFile || !storeLogoFile.type?.startsWith("image/")) {
+      setStoreLogoPreview("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(storeLogoFile);
+    setStoreLogoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [storeLogoFile]);
+
+  useEffect(() => {
+    if (!hospitalLogoFile || !hospitalLogoFile.type?.startsWith("image/")) {
+      setHospitalLogoPreview("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(hospitalLogoFile);
+    setHospitalLogoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [hospitalLogoFile]);
 
   useEffect(() => {
     if (!pharmacistPhotoFile) {
@@ -233,6 +258,8 @@ export function RegisterPage() {
           pharmacistRegNo,
           pharmacistQualification,
           licenseDocumentFile,
+          storeLogoFile,
+          hospitalLogoFile,
           pharmacistPhotoFile,
           pharmacistCertificateFile,
         });
@@ -263,6 +290,8 @@ export function RegisterPage() {
         pharmacistRegNo,
         pharmacistQualification,
         licenseDocumentFile,
+        storeLogoFile,
+        hospitalLogoFile,
         pharmacistPhotoFile,
         pharmacistCertificateFile,
       };
@@ -719,6 +748,103 @@ export function RegisterPage() {
                     />
                   </label>
                 )}
+              </div>
+
+              {/* Optional Medical Store & Hospital Logos */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Medical Store Logo (Optional — JPG / PNG)
+                  </label>
+                  <div className="mt-2 flex items-center gap-3">
+                    {storeLogoPreview ? (
+                      <img
+                        src={storeLogoPreview}
+                        alt="Store logo preview"
+                        className="h-12 w-12 shrink-0 rounded-xl border border-emerald-300 bg-white object-contain p-0.5"
+                      />
+                    ) : (
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                        <Building2 className="h-5 w-5" />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 font-bold text-white hover:bg-teal-800">
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>{storeLogoFile ? "Change Logo" : "Upload Logo"}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              setStoreLogoFile(e.target.files?.[0] || null)
+                            }
+                          />
+                        </label>
+                        {storeLogoFile && (
+                          <button
+                            type="button"
+                            onClick={() => setStoreLogoFile(null)}
+                            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {storeLogoFile ? storeLogoFile.name : "Shown on your store & QR poster"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Hospital Logo (Optional — JPG / PNG)
+                  </label>
+                  <div className="mt-2 flex items-center gap-3">
+                    {hospitalLogoPreview ? (
+                      <img
+                        src={hospitalLogoPreview}
+                        alt="Hospital logo preview"
+                        className="h-12 w-12 shrink-0 rounded-xl border border-teal-300 bg-white object-contain p-0.5"
+                      />
+                    ) : (
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                        <Building2 className="h-5 w-5" />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 font-bold text-white hover:bg-teal-800">
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>{hospitalLogoFile ? "Change Logo" : "Upload Logo"}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              setHospitalLogoFile(e.target.files?.[0] || null)
+                            }
+                          />
+                        </label>
+                        {hospitalLogoFile && (
+                          <button
+                            type="button"
+                            onClick={() => setHospitalLogoFile(null)}
+                            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {hospitalLogoFile ? hospitalLogoFile.name : "Shown if attached to a hospital"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </div>
             </fieldset>
 

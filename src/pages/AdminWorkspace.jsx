@@ -41,6 +41,7 @@ import {
 } from "../services/pharmacyService";
 import { PharmacyAdminPanel } from "../components/PharmacyAdminPanel";
 import { CounterQrPoster } from "../components/CounterQrPoster";
+import { StoreLogo } from "../components/StoreLogo";
 
 const PENDING_STORE_STORAGE_KEY = "upfsda_pending_store_onboarding";
 
@@ -366,6 +367,9 @@ export function AdminWorkspace() {
       licenseHolderName: updatedRow.license_holder_name,
       licenseDocumentUrl:
         updatedRow.license_document_url ?? prev.licenseDocumentUrl,
+      storeLogoUrl: updatedRow.store_logo_url ?? prev.storeLogoUrl ?? "",
+      hospitalLogoUrl:
+        updatedRow.hospital_logo_url ?? prev.hospitalLogoUrl ?? "",
       pincode: updatedRow.pincode ?? prev.pincode,
       district: updatedRow.district ?? prev.district,
       state: updatedRow.state ?? prev.state,
@@ -495,9 +499,17 @@ export function AdminWorkspace() {
         <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-3 py-2.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center justify-between gap-3">
             <Link to="/admin" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
-                <Shield className="h-4 w-4 text-emerald-100" />
-              </span>
+              {store?.storeLogoUrl ? (
+                <StoreLogo
+                  storeName={store.pharmacyName}
+                  logoUrl={store.storeLogoUrl}
+                  size="sm"
+                />
+              ) : (
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
+                  <Shield className="h-4 w-4 text-emerald-100" />
+                </span>
+              )}
               <div>
                 <div className="text-xs font-extrabold tracking-tight text-white sm:text-sm">
                   {store ? store.pharmacyName : "UPFSDA Store Admin"}

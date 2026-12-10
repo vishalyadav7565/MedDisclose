@@ -28,6 +28,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { PharmacistAvatar } from "./PharmacistAvatar";
+import { StoreLogo } from "./StoreLogo";
 import { lookupIndianPincode } from "../services/pincodeService";
 import {
   MEDICINE_CATEGORIES,
@@ -203,6 +204,10 @@ export function PharmacyAdminPanel({
     timings: store.timings,
     premisesAddress: store.premisesAddress,
     licenseDocumentFile: null,
+    storeLogoFile: null,
+    hospitalLogoFile: null,
+    clearStoreLogo: false,
+    clearHospitalLogo: false,
   });
 
   const [pharmDraft, setPharmDraft] = useState({
@@ -214,6 +219,8 @@ export function PharmacyAdminPanel({
   });
 
   const [licensePreviewUrl, setLicensePreviewUrl] = useState("");
+  const [storeLogoPreviewUrl, setStoreLogoPreviewUrl] = useState("");
+  const [hospitalLogoPreviewUrl, setHospitalLogoPreviewUrl] = useState("");
   const [pharmCertPreviewUrl, setPharmCertPreviewUrl] = useState("");
 
   useEffect(() => {
@@ -225,6 +232,26 @@ export function PharmacyAdminPanel({
     setLicensePreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [storeDraft.licenseDocumentFile]);
+
+  useEffect(() => {
+    if (!storeDraft.storeLogoFile || !storeDraft.storeLogoFile.type?.startsWith("image/")) {
+      setStoreLogoPreviewUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(storeDraft.storeLogoFile);
+    setStoreLogoPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [storeDraft.storeLogoFile]);
+
+  useEffect(() => {
+    if (!storeDraft.hospitalLogoFile || !storeDraft.hospitalLogoFile.type?.startsWith("image/")) {
+      setHospitalLogoPreviewUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(storeDraft.hospitalLogoFile);
+    setHospitalLogoPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [storeDraft.hospitalLogoFile]);
 
   useEffect(() => {
     if (!pharmDraft.certificateFile || !pharmDraft.certificateFile.type?.startsWith("image/")) {
@@ -258,6 +285,10 @@ export function PharmacyAdminPanel({
       timings: store.timings,
       premisesAddress: store.premisesAddress,
       licenseDocumentFile: null,
+      storeLogoFile: null,
+      hospitalLogoFile: null,
+      clearStoreLogo: false,
+      clearHospitalLogo: false,
     });
     setPharmDraft({
       name: store.pharmacist.name,
@@ -543,17 +574,31 @@ export function PharmacyAdminPanel({
     <div className="mx-auto max-w-6xl space-y-5 px-3 py-5 sm:px-6">
       {/* Header & Live Timestamp */}
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-5">
-        <div>
-          <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
-            {store.pharmacyName} — Store Admin Portal
-          </h1>
-          {store.hospitalName && (
-            <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-bold text-teal-800">
-              <Building2 className="h-3.5 w-3.5 text-teal-700" />
-              <span>Under Hospital: {store.hospitalName}</span>
-            </p>
+        <div className="flex items-center gap-3.5">
+          <StoreLogo
+            storeName={store.pharmacyName}
+            logoUrl={store.storeLogoUrl}
+            size="md"
+          />
+          {store.hospitalLogoUrl && (
+            <StoreLogo
+              storeName={store.hospitalName || store.pharmacyName}
+              logoUrl={store.hospitalLogoUrl}
+              variant="hospital"
+              size="md"
+            />
           )}
-          <p className="text-xs text-slate-500">
+          <div>
+            <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
+              {store.pharmacyName} — Store Admin Portal
+            </h1>
+            {store.hospitalName && (
+              <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-bold text-teal-800">
+                <Building2 className="h-3.5 w-3.5 text-teal-700" />
+                <span>Under Hospital: {store.hospitalName}</span>
+              </p>
+            )}
+            <p className="text-xs text-slate-500">
             Public disclosure page:{" "}
             <a
               href={`/${store.slug}/home`}
@@ -564,7 +609,8 @@ export function PharmacyAdminPanel({
               /{store.slug}/home
             </a>{" "}
             • {medicines.length} medicines listed
-          </p>
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1061,8 +1107,18 @@ export function PharmacyAdminPanel({
                     <QRCodeSVG
                       value={publicUrl}
                       size={76}
-                      level="M"
+                      level="H"
                       includeMargin={false}
+                      imageSettings={
+                        store.storeLogoUrl || store.hospitalLogoUrl
+                          ? {
+                              src: store.storeLogoUrl || store.hospitalLogoUrl,
+                              height: 18,
+                              width: 18,
+                              excavate: true,
+                            }
+                          : undefined
+                      }
                     />
                   ) : (
                     <QrCode className="h-16 w-16 text-emerald-700" />
@@ -1472,6 +1528,124 @@ export function PharmacyAdminPanel({
                       View Current License ↗
                     </a>
                   )}
+                </div>
+              </div>
+
+              {/* Medical Store & Hospital Logos */}
+              <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <label className="block font-bold text-slate-700">
+                    Medical Store Logo (JPG / PNG)
+                  </label>
+                  <div className="mt-2 flex items-center gap-3">
+                    <StoreLogo
+                      storeName={storeDraft.pharmacyName || store.pharmacyName}
+                      logoUrl={
+                        storeLogoPreviewUrl ||
+                        (storeDraft.clearStoreLogo ? "" : store.storeLogoUrl)
+                      }
+                      size="md"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 font-bold text-white hover:bg-teal-800">
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>
+                          {storeDraft.storeLogoFile ||
+                          (store.storeLogoUrl && !storeDraft.clearStoreLogo)
+                            ? "Change Logo"
+                            : "Upload Logo"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) =>
+                            setStoreDraft({
+                              ...storeDraft,
+                              storeLogoFile: e.target.files?.[0] || null,
+                              clearStoreLogo: false,
+                            })
+                          }
+                        />
+                      </label>
+                      {(storeDraft.storeLogoFile ||
+                        (store.storeLogoUrl && !storeDraft.clearStoreLogo)) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStoreDraft({
+                              ...storeDraft,
+                              storeLogoFile: null,
+                              clearStoreLogo: true,
+                            })
+                          }
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <label className="block font-bold text-slate-700">
+                    Hospital Logo (JPG / PNG)
+                  </label>
+                  <div className="mt-2 flex items-center gap-3">
+                    <StoreLogo
+                      storeName={
+                        storeDraft.hospitalName ||
+                        store.hospitalName ||
+                        store.pharmacyName
+                      }
+                      logoUrl={
+                        hospitalLogoPreviewUrl ||
+                        (storeDraft.clearHospitalLogo ? "" : store.hospitalLogoUrl)
+                      }
+                      variant="hospital"
+                      size="md"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 font-bold text-white hover:bg-teal-800">
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>
+                          {storeDraft.hospitalLogoFile ||
+                          (store.hospitalLogoUrl && !storeDraft.clearHospitalLogo)
+                            ? "Change Logo"
+                            : "Upload Logo"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) =>
+                            setStoreDraft({
+                              ...storeDraft,
+                              hospitalLogoFile: e.target.files?.[0] || null,
+                              clearHospitalLogo: false,
+                            })
+                          }
+                        />
+                      </label>
+                      {(storeDraft.hospitalLogoFile ||
+                        (store.hospitalLogoUrl && !storeDraft.clearHospitalLogo)) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStoreDraft({
+                              ...storeDraft,
+                              hospitalLogoFile: null,
+                              clearHospitalLogo: true,
+                            })
+                          }
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

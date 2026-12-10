@@ -36,6 +36,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { StoreLogo } from "../components/StoreLogo";
 import { fetchPublicStoreDirectory } from "../services/pharmacyService";
 
 function MedDiscloseLogo() {
@@ -643,16 +644,39 @@ export function LandingPage() {
                           </span>
                         </div>
 
-                        <h3 className="mt-3 text-base font-extrabold tracking-tight text-slate-900 group-hover:text-emerald-800">
-                          {s.pharmacyName}
-                        </h3>
+                        <div className="mt-3 flex items-center gap-3">
+                          {(s.storeLogoUrl || s.hospitalLogoUrl) && (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {s.storeLogoUrl && (
+                                <StoreLogo
+                                  storeName={s.pharmacyName}
+                                  logoUrl={s.storeLogoUrl}
+                                  size="sm"
+                                />
+                              )}
+                              {s.hospitalLogoUrl && (
+                                <StoreLogo
+                                  storeName={s.hospitalName || s.pharmacyName}
+                                  logoUrl={s.hospitalLogoUrl}
+                                  variant="hospital"
+                                  size="sm"
+                                />
+                              )}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <h3 className="text-base font-extrabold tracking-tight text-slate-900 group-hover:text-emerald-800">
+                              {s.pharmacyName}
+                            </h3>
 
-                        {s.hospitalName && (
-                          <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-teal-800">
-                            <Building2 className="h-3.5 w-3.5 shrink-0 text-teal-700" />
-                            <span className="truncate">{s.hospitalName}</span>
-                          </p>
-                        )}
+                            {s.hospitalName && (
+                              <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-teal-800">
+                                <Building2 className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                                <span className="truncate">{s.hospitalName}</span>
+                              </p>
+                            )}
+                          </div>
+                        </div>
 
                         {s.drugLicenseNumber && (
                           <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">

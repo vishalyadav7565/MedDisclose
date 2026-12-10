@@ -51,6 +51,8 @@ class PharmacistSerializer(serializers.ModelSerializer):
 class PharmacyDirectorySerializer(serializers.ModelSerializer):
     is_weekly_compliant = serializers.BooleanField(read_only=True)
     pharmacist_name = serializers.SerializerMethodField()
+    store_logo_url = serializers.SerializerMethodField()
+    hospital_logo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Pharmacy
@@ -60,6 +62,8 @@ class PharmacyDirectorySerializer(serializers.ModelSerializer):
             "name",
             "pharmacy_type",
             "hospital_name",
+            "store_logo_url",
+            "hospital_logo_url",
             "license_no",
             "second_license_no",
             "pincode",
@@ -76,9 +80,17 @@ class PharmacyDirectorySerializer(serializers.ModelSerializer):
         active = obj.pharmacists.filter(is_active=True).first()
         return active.name if active else ""
 
+    def get_store_logo_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.store_logo)
+
+    def get_hospital_logo_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.hospital_logo)
+
 
 class PharmacyPublicDetailSerializer(serializers.ModelSerializer):
     license_document_url = serializers.SerializerMethodField()
+    store_logo_url = serializers.SerializerMethodField()
+    hospital_logo_url = serializers.SerializerMethodField()
     qr_code_url = serializers.SerializerMethodField()
     public_url = serializers.CharField(read_only=True)
     is_weekly_compliant = serializers.BooleanField(read_only=True)
@@ -99,6 +111,8 @@ class PharmacyPublicDetailSerializer(serializers.ModelSerializer):
             "second_license_no",
             "license_holder_name",
             "license_document_url",
+            "store_logo_url",
+            "hospital_logo_url",
             "address",
             "pincode",
             "district",
@@ -120,6 +134,12 @@ class PharmacyPublicDetailSerializer(serializers.ModelSerializer):
 
     def get_license_document_url(self, obj):
         return _abs_url(self.context.get("request"), obj.license_document)
+
+    def get_store_logo_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.store_logo)
+
+    def get_hospital_logo_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.hospital_logo)
 
     def get_qr_code_url(self, obj):
         return _abs_url(self.context.get("request"), obj.qr_code)
@@ -249,6 +269,8 @@ class RegisterPharmacySerializer(serializers.Serializer):
         required=True,
         error_messages={"required": "Drug License Certificate upload is required."},
     )
+    store_logo = serializers.ImageField(required=False, allow_null=True)
+    hospital_logo = serializers.ImageField(required=False, allow_null=True)
     address = serializers.CharField()
     pincode = serializers.CharField(max_length=10, required=False, allow_blank=True, default="")
     district = serializers.CharField(max_length=120)
@@ -333,6 +355,8 @@ class RegisterPharmacySerializer(serializers.Serializer):
                 ).strip(),
                 license_holder_name=validated_data["license_holder_name"].strip(),
                 license_document=validated_data.get("license_document"),
+                store_logo=validated_data.get("store_logo"),
+                hospital_logo=validated_data.get("hospital_logo"),
                 address=validated_data["address"].strip(),
                 pincode=(validated_data.get("pincode") or "").strip(),
                 district=validated_data["district"].strip(),
@@ -408,6 +432,8 @@ class LoginSerializer(serializers.Serializer):
 class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
     slug = serializers.SlugField(read_only=True)
     license_document_url = serializers.SerializerMethodField()
+    store_logo_url = serializers.SerializerMethodField()
+    hospital_logo_url = serializers.SerializerMethodField()
     qr_code_url = serializers.SerializerMethodField()
     public_url = serializers.CharField(read_only=True)
     is_weekly_compliant = serializers.BooleanField(read_only=True)
@@ -429,6 +455,12 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
     pharmacist_certificate_doc = serializers.FileField(
         write_only=True, required=False, allow_null=True
     )
+    clear_store_logo = serializers.BooleanField(
+        write_only=True, required=False, default=False
+    )
+    clear_hospital_logo = serializers.BooleanField(
+        write_only=True, required=False, default=False
+    )
 
     class Meta:
         model = Pharmacy
@@ -443,6 +475,10 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
             "license_holder_name",
             "license_document",
             "license_document_url",
+            "store_logo",
+            "store_logo_url",
+            "hospital_logo",
+            "hospital_logo_url",
             "address",
             "pincode",
             "district",
@@ -462,6 +498,8 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
             "pharmacist_council_name",
             "pharmacist_photo",
             "pharmacist_certificate_doc",
+            "clear_store_logo",
+            "clear_hospital_logo",
         ]
         read_only_fields = [
             "id",
@@ -471,10 +509,18 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             "license_document": {"write_only": True, "required": False},
+            "store_logo": {"write_only": True, "required": False, "allow_null": True},
+            "hospital_logo": {"write_only": True, "required": False, "allow_null": True},
         }
 
     def get_license_document_url(self, obj):
         return _abs_url(self.context.get("request"), obj.license_document)
+
+    def get_store_logo_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.store_logo)
+
+    def get_hospital_logo_url(self, obj):
+        return _abs_url(self.context.get("request"), obj.hospital_logo)
 
     def get_qr_code_url(self, obj):
         return _abs_url(self.context.get("request"), obj.qr_code)
@@ -486,6 +532,8 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
         return PharmacistSerializer(pharmacist, context=self.context).data
 
     def update(self, instance, validated_data):
+        clear_store_logo = validated_data.pop("clear_store_logo", False)
+        clear_hospital_logo = validated_data.pop("clear_hospital_logo", False)
         pharm_fields = {
             "name": validated_data.pop("pharmacist_name", None),
             "registration_no": validated_data.pop("pharmacist_registration_no", None),
@@ -497,6 +545,10 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
         with transaction.atomic():
             for attr, value in validated_data.items():
                 setattr(instance, attr, value)
+            if clear_store_logo and "store_logo" not in validated_data:
+                instance.store_logo = None
+            if clear_hospital_logo and "hospital_logo" not in validated_data:
+                instance.hospital_logo = None
             instance.save()
 
             if any(v is not None for v in pharm_fields.values()):

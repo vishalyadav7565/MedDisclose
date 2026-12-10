@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Smartphone,
 } from "lucide-react";
+import { StoreLogo } from "./StoreLogo";
 import { getPublicBaseUrl } from "../lib/supabase";
 
 export function CounterQrPoster({
@@ -25,6 +26,9 @@ export function CounterQrPoster({
   const qrWrapperRef = useRef(null);
 
   const qrUrl = `${getPublicBaseUrl()}/${store.slug}/home`;
+  const qrLogoUrl = store.storeLogoUrl || store.hospitalLogoUrl || "";
+  const qrSize = posterSize === "A5" ? 180 : 228;
+  const qrLogoSize = Math.round(qrSize * 0.22);
   const { pharmacist } = store;
 
   const handlePrint = () => {
@@ -43,22 +47,44 @@ export function CounterQrPoster({
     }
     const svg = qrWrapperRef.current?.querySelector("svg");
     if (!svg) return;
-    const svgData = new XMLSerializer().serializeToString(svg);
+    const svgClone = svg.cloneNode(true);
+    svgClone.querySelectorAll("image").forEach((el) => el.remove());
+    const svgData = new XMLSerializer().serializeToString(svgClone);
     const canvas = document.createElement("canvas");
     const size = 512;
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d");
-    const img = new Image();
-    img.onload = () => {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, size, size);
-      ctx.drawImage(img, 24, 24, size - 48, size - 48);
+    const triggerDownload = () => {
       const pngUrl = canvas.toDataURL("image/png");
       const link = document.createElement("a");
       link.href = pngUrl;
       link.download = `${store.slug}_counter_qr.png`;
       link.click();
+    };
+    const img = new Image();
+    img.onload = () => {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, 24, 24, size - 48, size - 48);
+      if (!qrLogoUrl) {
+        triggerDownload();
+        return;
+      }
+      const logoImg = new Image();
+      logoImg.crossOrigin = "anonymous";
+      logoImg.onload = () => {
+        const maxLogo = Math.round((size - 48) * 0.22);
+        const pad = 8;
+        const box = maxLogo + pad * 2;
+        const boxPos = (size - box) / 2;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(boxPos, boxPos, box, box);
+        ctx.drawImage(logoImg, boxPos + pad, boxPos + pad, maxLogo, maxLogo);
+        triggerDownload();
+      };
+      logoImg.onerror = () => triggerDownload();
+      logoImg.src = qrLogoUrl;
     };
     img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgData)))}`;
   };
@@ -201,6 +227,27 @@ export function CounterQrPoster({
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>UPFSDA Public Self-Disclosure Portal</span>
           </div>
+          {(store.storeLogoUrl || store.hospitalLogoUrl) && (
+            <div className="mt-3 flex items-center justify-center gap-3">
+              {store.storeLogoUrl && (
+                <StoreLogo
+                  storeName={store.pharmacyName}
+                  logoUrl={store.storeLogoUrl}
+                  size="md"
+                  className="ring-white/30"
+                />
+              )}
+              {store.hospitalLogoUrl && (
+                <StoreLogo
+                  storeName={store.hospitalName || store.pharmacyName}
+                  logoUrl={store.hospitalLogoUrl}
+                  variant="hospital"
+                  size="md"
+                  className="ring-white/30"
+                />
+              )}
+            </div>
+          )}
           <h1
             className={`mt-2.5 font-extrabold tracking-tight text-white ${
               posterSize === "A5" ? "text-xl" : "text-2xl sm:text-3xl"
@@ -237,11 +284,21 @@ export function CounterQrPoster({
           >
             <QRCodeSVG
               value={qrUrl}
-              size={posterSize === "A5" ? 180 : 228}
+              size={qrSize}
               level="H"
               includeMargin={false}
               bgColor="#ffffff"
               fgColor="#0f172a"
+              imageSettings={
+                qrLogoUrl
+                  ? {
+                      src: qrLogoUrl,
+                      height: qrLogoSize,
+                      width: qrLogoSize,
+                      excavate: true,
+                    }
+                  : undefined
+              }
             />
             <a
               href={qrUrl}

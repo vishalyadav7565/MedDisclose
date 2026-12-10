@@ -45,6 +45,8 @@ function mapDjangoStore(storePayload, medList = []) {
     secondDrugLicenseNumber: storePayload.second_license_no || "",
     licenseHolderName: storePayload.license_holder_name,
     licenseDocumentUrl: storePayload.license_document_url || "",
+    storeLogoUrl: storePayload.store_logo_url || "",
+    hospitalLogoUrl: storePayload.hospital_logo_url || "",
     premisesAddress: storePayload.address,
     pincode: storePayload.pincode || "",
     district: storePayload.district || "",
@@ -96,10 +98,14 @@ export function mapStoreRow(row, medicineRows = []) {
     pharmacyName: row.pharmacy_name,
     pharmacyType: row.pharmacy_type,
     hospitalName: row.hospital_name || "",
+    storeLogoUrl: row.store_logo_url || "",
+    hospitalLogoUrl: row.hospital_logo_url || "",
     drugLicenseNumber: row.drug_license_number,
     secondDrugLicenseNumber: row.second_drug_license_number || "",
     licenseHolderName: row.license_holder_name,
     licenseDocumentUrl: row.license_document_url || "",
+    storeLogoUrl: row.store_logo_url || "",
+    hospitalLogoUrl: row.hospital_logo_url || "",
     premisesAddress: row.premises_address,
     phone: row.phone,
     email: row.email || "",
@@ -134,6 +140,9 @@ function mapStoreInputToColumns(data) {
     cols.license_holder_name = data.licenseHolderName.trim();
   if (data.licenseDocumentUrl !== undefined)
     cols.license_document_url = data.licenseDocumentUrl;
+  if (data.storeLogoUrl !== undefined) cols.store_logo_url = data.storeLogoUrl;
+  if (data.hospitalLogoUrl !== undefined)
+    cols.hospital_logo_url = data.hospitalLogoUrl;
   if (data.premisesAddress !== undefined)
     cols.premises_address = data.premisesAddress.trim();
   if (data.phone !== undefined) cols.phone = data.phone.trim();
@@ -191,6 +200,12 @@ export async function registerPharmacyWithDjango(payload) {
   if (payload.licenseDocumentFile) {
     fd.append("license_document", payload.licenseDocumentFile);
   }
+  if (payload.storeLogoFile) {
+    fd.append("store_logo", payload.storeLogoFile);
+  }
+  if (payload.hospitalLogoFile) {
+    fd.append("hospital_logo", payload.hospitalLogoFile);
+  }
   if (payload.pharmacistPhotoFile) {
     fd.append("pharmacist_photo", payload.pharmacistPhotoFile);
   }
@@ -234,6 +249,8 @@ export async function fetchPublicStoreDirectory() {
           : "Retail Medical Store",
       pharmacyTypeCode: row.pharmacy_type,
       hospitalName: row.hospital_name || "",
+      storeLogoUrl: row.store_logo_url || "",
+      hospitalLogoUrl: row.hospital_logo_url || "",
       drugLicenseNumber: row.license_no,
       secondDrugLicenseNumber: row.second_license_no || "",
       premisesAddress: row.address,
@@ -250,6 +267,8 @@ export async function fetchPublicStoreDirectory() {
       pharmacyName: s.pharmacyName,
       pharmacyType: s.pharmacyType,
       hospitalName: s.hospitalName || "",
+      storeLogoUrl: s.storeLogoUrl || "",
+      hospitalLogoUrl: s.hospitalLogoUrl || "",
       drugLicenseNumber: s.drugLicenseNumber,
       secondDrugLicenseNumber: s.secondDrugLicenseNumber || "",
       premisesAddress: s.premisesAddress,
@@ -261,7 +280,7 @@ export async function fetchPublicStoreDirectory() {
   const { data, error } = await supabase
     .from("stores")
     .select(
-      "id, slug, pharmacy_name, pharmacy_type, hospital_name, drug_license_number, second_drug_license_number, premises_address, pharmacist_name"
+      "id, slug, pharmacy_name, pharmacy_type, hospital_name, store_logo_url, hospital_logo_url, drug_license_number, second_drug_license_number, premises_address, pharmacist_name"
     )
     .order("created_at", { ascending: false })
     .limit(50);
@@ -273,6 +292,8 @@ export async function fetchPublicStoreDirectory() {
     pharmacyName: row.pharmacy_name,
     pharmacyType: row.pharmacy_type,
     hospitalName: row.hospital_name || "",
+    storeLogoUrl: row.store_logo_url || "",
+    hospitalLogoUrl: row.hospital_logo_url || "",
     drugLicenseNumber: row.drug_license_number,
     secondDrugLicenseNumber: row.second_drug_license_number || "",
     premisesAddress: row.premises_address,
@@ -397,26 +418,38 @@ export async function createStoreProfile(userId, storeData) {
     throw new Error("Supabase is not configured. Add credentials to .env first.");
   }
 
-  const [licenseDocUrl, pharmPhotoUrl, pharmCertUrl] = await Promise.all([
-    storeData.licenseDocumentFile
-      ? uploadToSupabaseAssets(`licenses/${userId}`, storeData.licenseDocumentFile)
-      : Promise.resolve(storeData.licenseDocumentUrl || ""),
-    storeData.pharmacistPhotoFile
-      ? uploadToSupabaseAssets(`pharmacists/${userId}`, storeData.pharmacistPhotoFile)
-      : Promise.resolve(storeData.pharmacistPhotoUrl || ""),
-    storeData.pharmacistCertificateFile
-      ? uploadToSupabaseAssets(
-          `pharmacist_certs/${userId}`,
-          storeData.pharmacistCertificateFile
-        )
-      : Promise.resolve(storeData.pharmacistCertificateUrl || ""),
-  ]);
+  const [licenseDocUrl, storeLogoUrl, hospitalLogoUrl, pharmPhotoUrl, pharmCertUrl] =
+    await Promise.all([
+      storeData.licenseDocumentFile
+        ? uploadToSupabaseAssets(`licenses/${userId}`, storeData.licenseDocumentFile)
+        : Promise.resolve(storeData.licenseDocumentUrl || ""),
+      storeData.storeLogoFile
+        ? uploadToSupabaseAssets(`logos/stores/${userId}`, storeData.storeLogoFile)
+        : Promise.resolve(storeData.storeLogoUrl || ""),
+      storeData.hospitalLogoFile
+        ? uploadToSupabaseAssets(
+            `logos/hospitals/${userId}`,
+            storeData.hospitalLogoFile
+          )
+        : Promise.resolve(storeData.hospitalLogoUrl || ""),
+      storeData.pharmacistPhotoFile
+        ? uploadToSupabaseAssets(`pharmacists/${userId}`, storeData.pharmacistPhotoFile)
+        : Promise.resolve(storeData.pharmacistPhotoUrl || ""),
+      storeData.pharmacistCertificateFile
+        ? uploadToSupabaseAssets(
+            `pharmacist_certs/${userId}`,
+            storeData.pharmacistCertificateFile
+          )
+        : Promise.resolve(storeData.pharmacistCertificateUrl || ""),
+    ]);
 
   const payload = {
     owner_id: userId,
     ...mapStoreInputToColumns({
       ...storeData,
       licenseDocumentUrl: licenseDocUrl,
+      storeLogoUrl,
+      hospitalLogoUrl,
       pharmacistPhotoUrl: pharmPhotoUrl,
       pharmacistCertificateUrl: pharmCertUrl,
     }),
@@ -436,6 +469,8 @@ export async function updateStoreProfile(storeId, patch) {
   if (isDjangoApiConfigured) {
     const hasFiles = Boolean(
       patch.licenseDocumentFile ||
+        patch.storeLogoFile ||
+        patch.hospitalLogoFile ||
         patch.pharmacistCertificateFile ||
         patch.pharmacistPhotoFile
     );
@@ -470,6 +505,11 @@ export async function updateStoreProfile(storeId, patch) {
         fd.append("pharmacist_council_name", patch.pharmacistQualification);
       if (patch.licenseDocumentFile)
         fd.append("license_document", patch.licenseDocumentFile);
+      if (patch.storeLogoFile) fd.append("store_logo", patch.storeLogoFile);
+      else if (patch.clearStoreLogo) fd.append("clear_store_logo", "true");
+      if (patch.hospitalLogoFile)
+        fd.append("hospital_logo", patch.hospitalLogoFile);
+      else if (patch.clearHospitalLogo) fd.append("clear_hospital_logo", "true");
       if (patch.pharmacistPhotoFile)
         fd.append("pharmacist_photo", patch.pharmacistPhotoFile);
       if (patch.pharmacistCertificateFile)
@@ -501,6 +541,8 @@ export async function updateStoreProfile(storeId, patch) {
         body.pharmacist_registration_no = patch.pharmacistRegNo;
       if (patch.pharmacistQualification !== undefined)
         body.pharmacist_council_name = patch.pharmacistQualification;
+      if (patch.clearStoreLogo) body.clear_store_logo = true;
+      if (patch.clearHospitalLogo) body.clear_hospital_logo = true;
     }
 
     const updated = await djangoFetch("/api/admin/pharmacy/profile/", {
@@ -522,6 +564,8 @@ export async function updateStoreProfile(storeId, patch) {
       second_drug_license_number: updated.second_license_no || "",
       license_holder_name: updated.license_holder_name,
       license_document_url: updated.license_document_url || "",
+      store_logo_url: updated.store_logo_url || "",
+      hospital_logo_url: updated.hospital_logo_url || "",
       pincode: updated.pincode || "",
       district: updated.district || "",
       state: updated.state || "",
@@ -542,7 +586,25 @@ export async function updateStoreProfile(storeId, patch) {
     throw new Error("Supabase is not configured.");
   }
 
-  const columns = mapStoreInputToColumns(patch);
+  const supabasePatch = { ...patch };
+  if (patch.storeLogoFile) {
+    supabasePatch.storeLogoUrl = await uploadToSupabaseAssets(
+      `logos/stores/${storeId}`,
+      patch.storeLogoFile
+    );
+  } else if (patch.clearStoreLogo) {
+    supabasePatch.storeLogoUrl = "";
+  }
+  if (patch.hospitalLogoFile) {
+    supabasePatch.hospitalLogoUrl = await uploadToSupabaseAssets(
+      `logos/hospitals/${storeId}`,
+      patch.hospitalLogoFile
+    );
+  } else if (patch.clearHospitalLogo) {
+    supabasePatch.hospitalLogoUrl = "";
+  }
+
+  const columns = mapStoreInputToColumns(supabasePatch);
   const { data, error } = await supabase
     .from("stores")
     .update(columns)
