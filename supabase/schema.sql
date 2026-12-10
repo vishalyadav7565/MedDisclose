@@ -36,9 +36,12 @@ create table if not exists public.medicines (
   manufacturer_name text not null,
   brand_name text not null,
   generic_name text not null,
+  batch_number text not null default '',
+  expiry_date date,
   category text not null default 'Antibiotics & IV',
   ptr numeric(10, 2) not null check (ptr > 0),
   ptc numeric(10, 2) not null check (ptc > 0),
+  mrp numeric(10, 2) check (mrp is null or mrp > 0),
   stock_status text not null default 'Available' check (stock_status in ('Available', 'Out of Stock')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

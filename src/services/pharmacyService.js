@@ -15,9 +15,15 @@ function mapDjangoMedicine(med) {
     manufacturerName: med.manufacturer_name,
     brandName: med.brand_name,
     genericName: med.generic_drug_name,
+    batchNumber: med.batch_number || "",
+    expiryDate: med.expiry_date || "",
     category: med.category || "All Medicines",
     ptr: Number(med.ptr_price),
     ptc: Number(med.ptc_price),
+    mrp:
+      med.mrp_price !== null && med.mrp_price !== undefined
+        ? Number(med.mrp_price)
+        : null,
     stockStatus: med.in_stock ? "Available" : "Out of Stock",
     updatedAt: med.updated_at,
   };
@@ -68,9 +74,12 @@ export function mapMedicineRow(row) {
     manufacturerName: row.manufacturer_name,
     brandName: row.brand_name,
     genericName: row.generic_name,
+    batchNumber: row.batch_number || "",
+    expiryDate: row.expiry_date || "",
     category: row.category || "Antibiotics & IV",
     ptr: Number(row.ptr),
     ptc: Number(row.ptc),
+    mrp: row.mrp !== null && row.mrp !== undefined ? Number(row.mrp) : null,
     stockStatus: row.stock_status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -594,9 +603,15 @@ export async function addMedicine(storeId, med) {
         manufacturer_name: med.manufacturerName.trim(),
         brand_name: med.brandName.trim(),
         generic_drug_name: med.genericName.trim(),
+        batch_number: (med.batchNumber || "").trim(),
+        expiry_date: med.expiryDate ? med.expiryDate.trim() : null,
         category: med.category || "Antibiotics & IV",
         ptr_price: Number(med.ptr).toFixed(2),
         ptc_price: Number(med.ptc).toFixed(2),
+        mrp_price:
+          med.mrp !== undefined && med.mrp !== "" && med.mrp !== null
+            ? Number(med.mrp).toFixed(2)
+            : null,
         in_stock: (med.stockStatus || "Available") === "Available",
       },
     });
@@ -612,9 +627,15 @@ export async function addMedicine(storeId, med) {
       manufacturer_name: med.manufacturerName.trim(),
       brand_name: med.brandName.trim(),
       generic_name: med.genericName.trim(),
+      batch_number: (med.batchNumber || "").trim(),
+      expiry_date: med.expiryDate ? med.expiryDate.trim() : null,
       category: med.category || "Antibiotics & IV",
       ptr: Number(med.ptr),
       ptc: Number(med.ptc),
+      mrp:
+        med.mrp !== undefined && med.mrp !== "" && med.mrp !== null
+          ? Number(med.mrp)
+          : null,
       stock_status: med.stockStatus || "Available",
     })
     .select("*")
@@ -641,9 +662,15 @@ export async function addMedicinesBatch(storeId, batch) {
     manufacturer_name: med.manufacturerName.trim(),
     brand_name: med.brandName.trim(),
     generic_name: med.genericName.trim(),
+    batch_number: (med.batchNumber || "").trim(),
+    expiry_date: med.expiryDate ? med.expiryDate.trim() : null,
     category: med.category || "Antibiotics & IV",
     ptr: Number(med.ptr),
     ptc: Number(med.ptc),
+    mrp:
+      med.mrp !== undefined && med.mrp !== "" && med.mrp !== null
+        ? Number(med.mrp)
+        : null,
     stock_status: med.stockStatus || "Available",
   }));
 
@@ -683,6 +710,37 @@ export async function toggleMedicineStock(medId, currentStatus) {
 }
 
 export async function updateMedicine(medId, patch) {
+  if (isDjangoApiConfigured) {
+    const body = {};
+    if (patch.manufacturerName !== undefined)
+      body.manufacturer_name = patch.manufacturerName.trim();
+    if (patch.brandName !== undefined) body.brand_name = patch.brandName.trim();
+    if (patch.genericName !== undefined)
+      body.generic_drug_name = patch.genericName.trim();
+    if (patch.batchNumber !== undefined)
+      body.batch_number = patch.batchNumber.trim();
+    if (patch.expiryDate !== undefined)
+      body.expiry_date = patch.expiryDate ? patch.expiryDate.trim() : null;
+    if (patch.category !== undefined) body.category = patch.category;
+    if (patch.ptr !== undefined) body.ptr_price = Number(patch.ptr).toFixed(2);
+    if (patch.ptc !== undefined) body.ptc_price = Number(patch.ptc).toFixed(2);
+    if (patch.mrp !== undefined) {
+      body.mrp_price =
+        patch.mrp !== "" && patch.mrp !== null
+          ? Number(patch.mrp).toFixed(2)
+          : null;
+    }
+    if (patch.stockStatus !== undefined)
+      body.in_stock = patch.stockStatus === "Available";
+
+    const updated = await djangoFetch(`/api/admin/medicines/${medId}/`, {
+      method: "PATCH",
+      auth: true,
+      body,
+    });
+    return mapDjangoMedicine(updated);
+  }
+
   if (!isSupabaseConfigured) throw new Error("Supabase is not configured.");
 
   const cols = {};
@@ -691,9 +749,17 @@ export async function updateMedicine(medId, patch) {
   if (patch.brandName !== undefined) cols.brand_name = patch.brandName.trim();
   if (patch.genericName !== undefined)
     cols.generic_name = patch.genericName.trim();
+  if (patch.batchNumber !== undefined)
+    cols.batch_number = patch.batchNumber.trim();
+  if (patch.expiryDate !== undefined)
+    cols.expiry_date = patch.expiryDate ? patch.expiryDate.trim() : null;
   if (patch.category !== undefined) cols.category = patch.category;
   if (patch.ptr !== undefined) cols.ptr = Number(patch.ptr);
   if (patch.ptc !== undefined) cols.ptc = Number(patch.ptc);
+  if (patch.mrp !== undefined) {
+    cols.mrp =
+      patch.mrp !== "" && patch.mrp !== null ? Number(patch.mrp) : null;
+  }
   if (patch.stockStatus !== undefined) cols.stock_status = patch.stockStatus;
 
   const { data, error } = await supabase

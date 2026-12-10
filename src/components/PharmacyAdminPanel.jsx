@@ -33,6 +33,7 @@ import {
   MEDICINE_CATEGORIES,
   WEEKLY_CSV_SAMPLE_BATCH,
   formatCurrencyINR,
+  formatExpiryDate,
   formatTimestampIST,
 } from "../data/sampleData";
 
@@ -44,9 +45,12 @@ const EMPTY_FORM = {
   manufacturerName: "",
   brandName: "",
   genericName: "",
+  batchNumber: "",
+  expiryDate: "",
   category: CATEGORY_OPTIONS[0],
   ptr: "",
   ptc: "",
+  mrp: "",
   stockStatus: "Available",
 };
 
@@ -57,29 +61,65 @@ function parseCsvRows(text) {
     .filter(Boolean);
   if (lines.length === 0) return [];
 
+  const splitCols = (line) =>
+    line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+
   const rows = [];
+  const firstCols = splitCols(lines[0]);
   const headerLower = lines[0].toLowerCase();
   const hasHeader =
     headerLower.includes("manufacturer") || headerLower.includes("brand");
   const startIndex = hasHeader ? 1 : 0;
 
+  const colIndex = {};
+  if (hasHeader) {
+    firstCols.forEach((h, idx) => {
+      const key = h.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (key.includes("manufacturer") || key === "company" || key === "mfg")
+        colIndex.manufacturer = idx;
+      else if (key.includes("brand") || key === "itemname" || key === "medicine")
+        colIndex.brand = idx;
+      else if (key.includes("generic") || key === "salt" || key === "composition")
+        colIndex.generic = idx;
+      else if (key.includes("batch") || key.includes("lot"))
+        colIndex.batch = idx;
+      else if (key.includes("exp"))
+        colIndex.expiry = idx;
+      else if (key === "ptr" || key.includes("ptrprice"))
+        colIndex.ptr = idx;
+      else if (key === "ptc" || key.includes("ptcprice"))
+        colIndex.ptc = idx;
+      else if (key === "mrp" || key.includes("mrpprice") || key.includes("maximumretailprice"))
+        colIndex.mrp = idx;
+      else if (key.includes("stock") || key === "status" || key === "availability")
+        colIndex.stock = idx;
+      else if (key.includes("category"))
+        colIndex.category = idx;
+    });
+  }
+
   for (let i = startIndex; i < lines.length; i += 1) {
-    const cols = lines[i]
-      .split(",")
-      .map((c) => c.trim().replace(/^"|"$/g, ""));
+    const cols = splitCols(lines[i]);
     if (cols.length < 5) continue;
 
-    const [
-      manufacturerName,
-      brandName,
-      genericName,
-      ptrRaw,
-      ptcRaw,
-      stockRaw,
-      categoryRaw,
-    ] = cols;
+    const manufacturerName = hasHeader && colIndex.manufacturer !== undefined ? cols[colIndex.manufacturer] : cols[0];
+    const brandName = hasHeader && colIndex.brand !== undefined ? cols[colIndex.brand] : cols[1];
+    const genericName = hasHeader && colIndex.generic !== undefined ? cols[colIndex.generic] : cols[2];
+    const batchNumber = hasHeader && colIndex.batch !== undefined ? (cols[colIndex.batch] || "") : "";
+    const expiryDate = hasHeader && colIndex.expiry !== undefined ? (cols[colIndex.expiry] || "") : "";
+    const ptrRaw = hasHeader && colIndex.ptr !== undefined ? cols[colIndex.ptr] : cols[3];
+    const ptcRaw = hasHeader && colIndex.ptc !== undefined ? cols[colIndex.ptc] : cols[4];
+    const mrpRaw = hasHeader && colIndex.mrp !== undefined ? cols[colIndex.mrp] : "";
+    const stockRaw = hasHeader && colIndex.stock !== undefined ? cols[colIndex.stock] : cols[5];
+    const categoryRaw = hasHeader && colIndex.category !== undefined ? cols[colIndex.category] : cols[6];
+
     const ptr = parseFloat(ptrRaw);
     const ptc = parseFloat(ptcRaw);
+    const mrpParsed = mrpRaw ? parseFloat(mrpRaw) : null;
+    const mrp =
+      mrpParsed !== null && !Number.isNaN(mrpParsed) && mrpParsed > 0
+        ? mrpParsed
+        : null;
     if (!manufacturerName || !brandName || !genericName) continue;
     if (Number.isNaN(ptr) || Number.isNaN(ptc) || ptr <= 0 || ptc <= 0) continue;
 
@@ -97,9 +137,12 @@ function parseCsvRows(text) {
       manufacturerName,
       brandName,
       genericName,
+      batchNumber,
+      expiryDate,
       category: matchedCategory,
       ptr,
       ptc,
+      mrp,
       stockStatus: stockNormalized,
     });
   }
@@ -196,7 +239,8 @@ export function PharmacyAdminPanel({
       (m) =>
         m.brandName.toLowerCase().includes(q) ||
         m.genericName.toLowerCase().includes(q) ||
-        m.manufacturerName.toLowerCase().includes(q)
+        m.manufacturerName.toLowerCase().includes(q) ||
+        (m.batchNumber || "").toLowerCase().includes(q)
     );
   }, [medicines, stockSearch]);
 
@@ -214,6 +258,8 @@ export function PharmacyAdminPanel({
     const genericName = form.genericName.trim();
     const ptrNum = parseFloat(form.ptr);
     const ptcNum = parseFloat(form.ptc);
+    const rawMrp = String(form.mrp || "").trim();
+    const mrpNum = rawMrp ? parseFloat(rawMrp) : null;
 
     if (!manufacturerName || !brandName || !genericName) {
       setError("Please enter Manufacturer, Brand, and Generic Drug Name.");
@@ -227,6 +273,10 @@ export function PharmacyAdminPanel({
       setError("Please enter a valid PTC (Price to Consumer) > 0.");
       return;
     }
+    if (rawMrp && (Number.isNaN(mrpNum) || mrpNum <= 0)) {
+      setError("Please enter a valid MRP > 0.");
+      return;
+    }
 
     setBusyAction("add-med");
     try {
@@ -234,9 +284,12 @@ export function PharmacyAdminPanel({
         manufacturerName,
         brandName,
         genericName,
+        batchNumber: form.batchNumber.trim(),
+        expiryDate: form.expiryDate.trim(),
         category: form.category,
         ptr: ptrNum,
         ptc: ptcNum,
+        mrp: mrpNum,
         stockStatus: form.stockStatus,
       });
       setForm(EMPTY_FORM);
@@ -387,10 +440,10 @@ export function PharmacyAdminPanel({
 
   const handleDownloadSampleCsv = () => {
     const header =
-      "Manufacturer Name,Brand Name,Generic Drug Name,PTR,PTC,Stock Status,Category\n";
+      "Manufacturer Name,Brand Name,Generic Drug Name,Batch Number,Expiry Date,PTR,PTC,MRP,Stock Status,Category\n";
     const body = WEEKLY_CSV_SAMPLE_BATCH.map(
       (m) =>
-        `"${m.manufacturerName}","${m.brandName}","${m.genericName}",${m.ptr},${m.ptc},${m.stockStatus},"${m.category}"`
+        `"${m.manufacturerName}","${m.brandName}","${m.genericName}","${m.batchNumber || ""}","${m.expiryDate || ""}",${m.ptr},${m.ptc},${m.mrp ?? ""},${m.stockStatus},"${m.category}"`
     ).join("\n");
     const blob = new Blob([header + body], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -705,6 +758,43 @@ export function PharmacyAdminPanel({
                   </select>
                 </div>
 
+                <div>
+                  <label
+                    htmlFor="batchNumber"
+                    className="block text-xs font-bold text-slate-700"
+                  >
+                    Batch Number
+                  </label>
+                  <input
+                    id="batchNumber"
+                    type="text"
+                    value={form.batchNumber}
+                    onChange={(e) =>
+                      setForm({ ...form, batchNumber: e.target.value })
+                    }
+                    placeholder="e.g. AUG2604A"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="expiryDate"
+                    className="block text-xs font-bold text-slate-700"
+                  >
+                    Expiry Date
+                  </label>
+                  <input
+                    id="expiryDate"
+                    type="date"
+                    value={form.expiryDate}
+                    onChange={(e) =>
+                      setForm({ ...form, expiryDate: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label
@@ -749,40 +839,63 @@ export function PharmacyAdminPanel({
                   </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="stockStatus"
-                    className="block text-xs font-bold text-slate-700"
-                  >
-                    Stock Status *
-                  </label>
-                  <select
-                    id="stockStatus"
-                    value={form.stockStatus}
-                    onChange={(e) =>
-                      setForm({ ...form, stockStatus: e.target.value })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
-                  >
-                    <option value="Available">Available</option>
-                    <option value="Out of Stock">Out of Stock</option>
-                  </select>
-                </div>
-              </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="mrp"
+                      className="block text-xs font-bold text-slate-700"
+                    >
+                      MRP (₹)
+                    </label>
+                    <input
+                      id="mrp"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={form.mrp}
+                      onChange={(e) =>
+                        setForm({ ...form, mrp: e.target.value })
+                      }
+                      placeholder="210.00"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={busyAction === "add-med"}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-teal-800 disabled:opacity-60 sm:w-auto"
-                >
-                  {busyAction === "add-med" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <PlusCircle className="h-4 w-4" />
-                  )}
-                  <span>Add Medicine &amp; Publish</span>
-                </button>
+                  <div>
+                    <label
+                      htmlFor="stockStatus"
+                      className="block text-xs font-bold text-slate-700"
+                    >
+                      Stock Status *
+                    </label>
+                    <select
+                      id="stockStatus"
+                      value={form.stockStatus}
+                      onChange={(e) =>
+                        setForm({ ...form, stockStatus: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    >
+                      <option value="Available">Available</option>
+                      <option value="Out of Stock">Out of Stock</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-end sm:col-span-2 lg:col-span-1">
+                  <button
+                    type="submit"
+                    disabled={busyAction === "add-med"}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-teal-800 disabled:opacity-60"
+                  >
+                    {busyAction === "add-med" ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <PlusCircle className="h-4 w-4" />
+                    )}
+                    <span>Add Medicine &amp; Publish</span>
+                  </button>
+                </div>
               </div>
             </form>
           </section>
@@ -835,6 +948,16 @@ export function PharmacyAdminPanel({
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
                             {med.category}
                           </span>
+                          {med.batchNumber && (
+                            <span className="rounded-md bg-teal-50 px-2 py-0.5 font-mono text-[10px] font-bold text-teal-800 ring-1 ring-teal-200">
+                              Batch: {med.batchNumber}
+                            </span>
+                          )}
+                          {med.expiryDate && (
+                            <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">
+                              Exp: {formatExpiryDate(med.expiryDate)}
+                            </span>
+                          )}
                           <span className="text-xs text-slate-500">
                             • {med.manufacturerName}
                           </span>
@@ -842,6 +965,9 @@ export function PharmacyAdminPanel({
                         <p className="text-xs text-slate-600">
                           {med.genericName} — PTR: {formatCurrencyINR(med.ptr)}{" "}
                           | PTC: {formatCurrencyINR(med.ptc)}
+                          {med.mrp != null && (
+                            <> | MRP: {formatCurrencyINR(med.mrp)}</>
+                          )}
                         </p>
                       </div>
 

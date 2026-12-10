@@ -1,4 +1,6 @@
+import calendar
 import csv
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import re
@@ -47,13 +49,25 @@ HEADER_ALIASES = {
     "genericdrugname": "generic_drug_name",
     "salt": "generic_drug_name",
     "composition": "generic_drug_name",
+    "batch": "batch_number",
+    "batchno": "batch_number",
+    "batchnumber": "batch_number",
+    "lot": "batch_number",
+    "lotno": "batch_number",
+    "expiry": "expiry_date",
+    "expirydate": "expiry_date",
+    "exp": "expiry_date",
+    "expdate": "expiry_date",
+    "bestbefore": "expiry_date",
     "ptr": "ptr_price",
     "ptrprice": "ptr_price",
     "pricetoretail": "ptr_price",
     "ptc": "ptc_price",
     "ptcprice": "ptc_price",
     "pricetoconsumer": "ptc_price",
-    "mrp": "ptc_price",
+    "mrp": "mrp_price",
+    "mrpprice": "mrp_price",
+    "maximumretailprice": "mrp_price",
     "category": "category",
     "therapeuticcategory": "category",
     "stock": "in_stock",
@@ -91,6 +105,34 @@ def _parse_in_stock(raw_val) -> bool:
     if any(tok in text for tok in ("out", "false", "0", "no", "unavail", "nil")):
         return False
     return True
+
+
+def _parse_expiry_date(raw_val):
+    if raw_val is None or pd.isna(raw_val):
+        return None
+    if isinstance(raw_val, datetime):
+        return raw_val.date()
+    if isinstance(raw_val, date):
+        return raw_val
+    text = str(raw_val).strip()
+    if not text or text.lower() in ("nan", "nat", "none", "null"):
+        return None
+
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%y", "%d-%m-%y"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+
+    for month_fmt in ("%Y-%m", "%m/%Y", "%m-%Y", "%b %Y", "%B %Y", "%b-%Y"):
+        try:
+            dt = datetime.strptime(text, month_fmt)
+            last_day = calendar.monthrange(dt.year, dt.month)[1]
+            return date(dt.year, dt.month, last_day)
+        except ValueError:
+            continue
+
+    raise ValueError(f"Invalid expiry date '{text}'. Use YYYY-MM-DD or DD/MM/YYYY.")
 
 
 def _issue_tokens_for_user(user) -> dict:
@@ -224,8 +266,10 @@ class PublicStoreMedicinesView(generics.ListAPIView):
     ordering_fields = [
         "brand_name",
         "manufacturer_name",
+        "expiry_date",
         "ptr_price",
         "ptc_price",
+        "mrp_price",
         "updated_at",
     ]
     ordering = ["brand_name"]
@@ -245,6 +289,7 @@ class PublicStoreMedicinesView(generics.ListAPIView):
                 Q(brand_name__icontains=search)
                 | Q(generic_drug_name__icontains=search)
                 | Q(manufacturer_name__icontains=search)
+                | Q(batch_number__icontains=search)
             )
         if manufacturer and manufacturer.lower() != "all manufacturers":
             qs = qs.filter(manufacturer_name__iexact=manufacturer)
@@ -377,8 +422,8 @@ class AdminMedicineListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsPharmacyOwner]
     serializer_class = MedicineStockSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["brand_name", "generic_drug_name", "manufacturer_name"]
-    ordering_fields = ["brand_name", "ptr_price", "ptc_price", "updated_at"]
+    search_fields = ["brand_name", "generic_drug_name", "manufacturer_name", "batch_number"]
+    ordering_fields = ["brand_name", "expiry_date", "ptr_price", "ptc_price", "mrp_price", "updated_at"]
     ordering = ["-updated_at"]
 
     def get_queryset(self):
@@ -495,6 +540,9 @@ class AdminMedicineBulkUploadView(APIView):
             )
 
         pharmacy = request.user.pharmacy
+        has_batch_col = "batch_number" in df.columns
+        has_expiry_col = "expiry_date" in df.columns
+        has_mrp_col = "mrp_price" in df.columns
         created_count = 0
         updated_count = 0
         errors = []
@@ -536,17 +584,47 @@ class AdminMedicineBulkUploadView(APIView):
                 )
                 in_stock = _parse_in_stock(row.get("in_stock"))
 
+                defaults = {
+                    "generic_drug_name": generic_drug_name,
+                    "ptr_price": ptr_price,
+                    "ptc_price": ptc_price,
+                    "category": category,
+                    "in_stock": in_stock,
+                }
+
+                if has_batch_col:
+                    raw_batch = row.get("batch_number")
+                    batch_str = "" if raw_batch is None or pd.isna(raw_batch) else str(raw_batch).strip()
+                    if batch_str.lower() in ("nan", "none", "null"):
+                        batch_str = ""
+                    defaults["batch_number"] = batch_str[:80]
+
+                if has_expiry_col:
+                    try:
+                        defaults["expiry_date"] = _parse_expiry_date(row.get("expiry_date"))
+                    except ValueError as exc:
+                        errors.append(f"Row {row_num} ({brand_name}): {exc}")
+                        continue
+
+                if has_mrp_col:
+                    raw_mrp = row.get("mrp_price")
+                    mrp_text = "" if raw_mrp is None or pd.isna(raw_mrp) else str(raw_mrp).strip()
+                    if not mrp_text or mrp_text.lower() in ("nan", "none", "null"):
+                        defaults["mrp_price"] = None
+                    else:
+                        try:
+                            defaults["mrp_price"] = _parse_decimal(raw_mrp)
+                        except (InvalidOperation, ValueError):
+                            errors.append(
+                                f"Row {row_num} ({brand_name}): Invalid MRP numeric price."
+                            )
+                            continue
+
                 _, created = MedicineStock.objects.update_or_create(
                     pharmacy=pharmacy,
                     brand_name=brand_name,
                     manufacturer_name=manufacturer_name,
-                    defaults={
-                        "generic_drug_name": generic_drug_name,
-                        "ptr_price": ptr_price,
-                        "ptc_price": ptc_price,
-                        "category": category,
-                        "in_stock": in_stock,
-                    },
+                    defaults=defaults,
                 )
                 if created:
                     created_count += 1
@@ -585,8 +663,11 @@ class AdminMedicineSampleTemplateView(APIView):
         "Manufacturer Name",
         "Brand Name",
         "Generic Drug Name",
+        "Batch Number",
+        "Expiry Date",
         "PTR",
         "PTC",
+        "MRP",
         "Category",
         "In Stock",
     ]
@@ -595,8 +676,11 @@ class AdminMedicineSampleTemplateView(APIView):
             "GlaxoSmithKline Pharmaceuticals Ltd.",
             "Augmentin 625 Duo Tablet (10s)",
             "Amoxycillin 500mg + Clavulanic Acid 125mg",
+            "AUG2604A",
+            "2028-03-31",
             162.40,
             201.71,
+            223.00,
             "Antibiotics & IV",
             "Available",
         ],
@@ -604,8 +688,11 @@ class AdminMedicineSampleTemplateView(APIView):
             "Micro Labs Ltd.",
             "Dolo 650 Tablet (15s)",
             "Paracetamol IP 650mg",
+            "DOL2611B",
+            "2028-09-30",
             26.80,
             33.76,
+            35.00,
             "Fever & Pain",
             "Available",
         ],
@@ -613,8 +700,11 @@ class AdminMedicineSampleTemplateView(APIView):
             "Alkem Laboratories Ltd.",
             "Pan-D Capsule PR (15s)",
             "Pantoprazole 40mg + Domperidone 30mg SR",
+            "PND2602C",
+            "2027-11-30",
             158.00,
             199.00,
+            210.00,
             "Gastro & Acidity",
             "Out of Stock",
         ],

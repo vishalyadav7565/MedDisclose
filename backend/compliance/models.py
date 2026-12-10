@@ -195,6 +195,17 @@ class MedicineStock(models.Model):
     manufacturer_name = models.CharField(max_length=255, db_index=True)
     brand_name = models.CharField(max_length=255, db_index=True)
     generic_drug_name = models.CharField(max_length=255, db_index=True)
+    batch_number = models.CharField(
+        max_length=80,
+        blank=True,
+        default="",
+        db_index=True,
+    )
+    expiry_date = models.DateField(
+        null=True,
+        blank=True,
+        db_index=True,
+    )
     ptr_price = models.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -204,6 +215,13 @@ class MedicineStock(models.Model):
         max_digits=10,
         decimal_places=2,
         help_text="Price to Consumer",
+    )
+    mrp_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Maximum Retail Price",
     )
     category = models.CharField(
         max_length=120,

@@ -49,10 +49,13 @@ class MedicineStockAdmin(admin.ModelAdmin):
         "brand_name",
         "generic_drug_name",
         "manufacturer_name",
+        "batch_number",
+        "expiry_date",
         "pharmacy",
         "category",
         "ptr_price",
         "ptc_price",
+        "mrp_price",
         "in_stock",
         "updated_at",
     )
@@ -61,6 +64,7 @@ class MedicineStockAdmin(admin.ModelAdmin):
         "brand_name",
         "generic_drug_name",
         "manufacturer_name",
+        "batch_number",
         "pharmacy__name",
         "pharmacy__slug",
     )

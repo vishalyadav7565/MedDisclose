@@ -253,6 +253,91 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(logs_resp.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(logs_resp.data["results"]), 1)
 
+    def test_medicine_batch_number_and_expiry_date(self):
+        login_resp = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "demomedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        token = login_resp.data["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+        # 1. Manual creation with batch_number, expiry_date, and mrp_price
+        create_resp = self.client.post(
+            "/api/admin/medicines/",
+            {
+                "manufacturer_name": "Cipla Ltd.",
+                "brand_name": "Azee 500 Tablet (5s)",
+                "generic_drug_name": "Azithromycin IP 500mg",
+                "batch_number": "AZE2610X",
+                "expiry_date": "2028-10-31",
+                "ptr_price": "92.00",
+                "ptc_price": "118.00",
+                "mrp_price": "130.00",
+                "category": "Antibiotics & IV",
+                "in_stock": True,
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(create_resp.data["batch_number"], "AZE2610X")
+        self.assertEqual(create_resp.data["expiry_date"], "2028-10-31")
+        self.assertEqual(create_resp.data["mrp_price"], "130.00")
+
+        # 2. Manual creation with empty expiry_date and mrp_price normalizes to None
+        blank_exp_resp = self.client.post(
+            "/api/admin/medicines/",
+            {
+                "manufacturer_name": "Sun Pharma",
+                "brand_name": "Volini Gel 30g",
+                "generic_drug_name": "Diclofenac Diethylamine",
+                "batch_number": "VOL2601",
+                "expiry_date": "",
+                "ptr_price": "85.00",
+                "ptc_price": "110.00",
+                "mrp_price": "",
+                "category": "Fever & Pain",
+                "in_stock": True,
+            },
+            format="json",
+        )
+        self.assertEqual(blank_exp_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(blank_exp_resp.data["batch_number"], "VOL2601")
+        self.assertIsNone(blank_exp_resp.data["expiry_date"])
+        self.assertIsNone(blank_exp_resp.data["mrp_price"])
+
+        # 3. Public endpoint exposes batch_number, expiry_date, mrp_price, and searches by batch_number
+        public_resp = self.client.get(
+            "/api/public/store/DEMOMEDICALSTORE/medicines/?search=AZE2610X"
+        )
+        self.assertEqual(public_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(public_resp.data["results"]), 1)
+        self.assertEqual(public_resp.data["results"][0]["brand_name"], "Azee 500 Tablet (5s)")
+        self.assertEqual(public_resp.data["results"][0]["expiry_date"], "2028-10-31")
+        self.assertEqual(public_resp.data["results"][0]["mrp_price"], "130.00")
+
+        # 4. Bulk CSV upload with Batch Number, Expiry Date & MRP (plus invalid expiry error check)
+        csv_content = (
+            "Manufacturer Name,Brand Name,Generic Drug Name,Batch Number,Expiry Date,PTR,PTC,MRP,Category,In Stock\n"
+            "Mankind Pharma,Prega News Kit,hCG Test Kit,PRG2605Z,31/05/2028,42.00,60.00,65.00,Vitamins & Care,Available\n"
+            "Test Mfg,Bad Exp Med,Test Salt,BAD01,not-a-date,10.00,15.00,18.00,Fever & Pain,Available\n"
+        ).encode("utf-8")
+        csv_file = SimpleUploadedFile("batch_exp.csv", csv_content, content_type="text/csv")
+        bulk_resp = self.client.post(
+            "/api/admin/medicines/bulk-upload/",
+            {"file": csv_file},
+            format="multipart",
+        )
+        self.assertEqual(bulk_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(bulk_resp.data["created_count"], 1)
+        self.assertEqual(len(bulk_resp.data["errors"]), 1)
+        saved_med = MedicineStock.objects.get(
+            pharmacy=self.demo_store, brand_name="Prega News Kit"
+        )
+        self.assertEqual(saved_med.batch_number, "PRG2605Z")
+        self.assertEqual(str(saved_med.expiry_date), "2028-05-31")
+        self.assertEqual(str(saved_med.mrp_price), "65.00")
+
     def test_health_and_spa_routing(self):
         from pathlib import Path
         import tempfile

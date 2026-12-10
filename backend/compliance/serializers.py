@@ -151,6 +151,14 @@ class PharmacyPublicDetailSerializer(serializers.ModelSerializer):
 
 
 class MedicineStockSerializer(serializers.ModelSerializer):
+    expiry_date = serializers.DateField(required=False, allow_null=True)
+    mrp_price = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+    )
+
     class Meta:
         model = MedicineStock
         fields = [
@@ -158,13 +166,31 @@ class MedicineStockSerializer(serializers.ModelSerializer):
             "manufacturer_name",
             "brand_name",
             "generic_drug_name",
+            "batch_number",
+            "expiry_date",
             "ptr_price",
             "ptc_price",
+            "mrp_price",
             "category",
             "in_stock",
             "updated_at",
         ]
         read_only_fields = ["id", "updated_at"]
+
+    def to_internal_value(self, data):
+        if hasattr(data, "get") and (
+            data.get("expiry_date") == "" or data.get("mrp_price") == ""
+        ):
+            mutable = data.copy() if hasattr(data, "copy") else dict(data)
+            if mutable.get("expiry_date") == "":
+                mutable["expiry_date"] = None
+            if mutable.get("mrp_price") == "":
+                mutable["mrp_price"] = None
+            data = mutable
+        return super().to_internal_value(data)
+
+    def validate_batch_number(self, value: str) -> str:
+        return (value or "").strip()
 
     def validate_ptr_price(self, value: Decimal):
         if value <= 0:
@@ -174,6 +200,11 @@ class MedicineStockSerializer(serializers.ModelSerializer):
     def validate_ptc_price(self, value: Decimal):
         if value <= 0:
             raise serializers.ValidationError("PTC price must be greater than 0.")
+        return value
+
+    def validate_mrp_price(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError("MRP must be greater than 0.")
         return value
 
 

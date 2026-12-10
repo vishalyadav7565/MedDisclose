@@ -44,6 +44,7 @@ import {
   MEDICINE_CATEGORIES,
   formatCurrencyINR,
   formatDateShortIST,
+  formatExpiryDate,
   formatTimestampIST,
 } from "../data/sampleData";
 import { getPublicBaseUrl } from "../lib/supabase";
@@ -178,7 +179,8 @@ export function PublicQrView({
       return (
         item.brandName.toLowerCase().includes(q) ||
         item.genericName.toLowerCase().includes(q) ||
-        item.manufacturerName.toLowerCase().includes(q)
+        item.manufacturerName.toLowerCase().includes(q) ||
+        (item.batchNumber || "").toLowerCase().includes(q)
       );
     });
 
@@ -581,8 +583,8 @@ export function PublicQrView({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by Brand Name, Generic Drug Name, or Manufacturer..."
-                  aria-label="Search by Brand Name, Generic Drug Name, or Manufacturer"
+                  placeholder="Search by Brand Name, Generic Drug Name, Manufacturer, or Batch No..."
+                  aria-label="Search by Brand Name, Generic Drug Name, Manufacturer, or Batch No"
                   className="w-full rounded-full bg-transparent py-2.5 pr-9 pl-11 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
                 />
                 {searchQuery && (
@@ -887,8 +889,8 @@ export function PublicQrView({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search brand, generic name, or manufacturer..."
-                  aria-label="Search brand, generic name, or manufacturer"
+                  placeholder="Search brand, generic, manufacturer, or batch no..."
+                  aria-label="Search brand, generic, manufacturer, or batch no"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pr-9 pl-10 text-xs font-medium text-slate-900 transition-colors placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:ring-2 focus:ring-emerald-600/15 focus:outline-none sm:text-sm"
                 />
                 {searchQuery && (
@@ -1056,6 +1058,20 @@ export function PublicQrView({
                         <p className="mt-1 text-[11px] text-slate-500">
                           {med.manufacturerName}
                         </p>
+                        {(med.batchNumber || med.expiryDate) && (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                            {med.batchNumber && (
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-slate-700 ring-1 ring-slate-200">
+                                Batch: {med.batchNumber}
+                              </span>
+                            )}
+                            {med.expiryDate && (
+                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-800 ring-1 ring-amber-200">
+                                Exp: {formatExpiryDate(med.expiryDate)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1078,6 +1094,19 @@ export function PublicQrView({
                             {formatCurrencyINR(med.ptc)}
                           </div>
                         </div>
+                        {med.mrp != null && (
+                          <>
+                            <div className="h-7 w-px bg-slate-200" />
+                            <div>
+                              <div className="text-[10px] font-bold uppercase text-slate-500">
+                                MRP
+                              </div>
+                              <div className="font-mono text-sm font-bold tabular-nums text-slate-700">
+                                {formatCurrencyINR(med.mrp)}
+                              </div>
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       <button
@@ -1127,19 +1156,39 @@ export function PublicQrView({
                         </span>
                       </div>
 
-                      <div className="text-xs text-slate-600">
-                        <span className="font-medium text-slate-500">
-                          Manufacturer Name:{" "}
-                        </span>
-                        <span className="font-semibold text-slate-800">
-                          {med.manufacturerName}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                        <div>
+                          <span className="font-medium text-slate-500">
+                            Manufacturer:{" "}
+                          </span>
+                          <span className="font-semibold text-slate-800">
+                            {med.manufacturerName}
+                          </span>
+                        </div>
+                        {(med.batchNumber || med.expiryDate) && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                            {med.batchNumber && (
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-slate-700">
+                                Batch: {med.batchNumber}
+                              </span>
+                            )}
+                            {med.expiryDate && (
+                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-800">
+                                Exp: {formatExpiryDate(med.expiryDate)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div
+                        className={`grid gap-2 ${
+                          med.mrp != null ? "grid-cols-3" : "grid-cols-2"
+                        }`}
+                      >
                         <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
                           <div className="text-[10px] font-bold uppercase text-slate-500">
-                            PTR - Price to Retail (Hospital)
+                            PTR (Hospital)
                           </div>
                           <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-slate-900">
                             {formatCurrencyINR(med.ptr)}
@@ -1147,33 +1196,46 @@ export function PublicQrView({
                         </div>
                         <div className="rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-2">
                           <div className="text-[10px] font-bold uppercase text-teal-800">
-                            PTC - Price to Consumer
+                            PTC (Consumer)
                           </div>
                           <div className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-teal-950">
                             {formatCurrencyINR(med.ptc)}
                           </div>
                         </div>
+                        {med.mrp != null && (
+                          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                            <div className="text-[10px] font-bold uppercase text-slate-500">
+                              MRP
+                            </div>
+                            <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-slate-800">
+                              {formatCurrencyINR(med.mrp)}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </article>
                   );
                 })}
               </div>
 
-              {/* Desktop Exact 6-Column Financial/Clinical Ledger */}
+              {/* Desktop Financial/Clinical Ledger */}
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-                      <th className="px-5 py-3.5">Manufacturer Name</th>
-                      <th className="px-5 py-3.5">Brand Name</th>
-                      <th className="px-5 py-3.5">Generic Drug Name</th>
-                      <th className="px-5 py-3.5 text-right">
+                      <th className="px-4 py-3.5">Manufacturer Name</th>
+                      <th className="px-4 py-3.5">Brand Name</th>
+                      <th className="px-4 py-3.5">Generic Drug Name</th>
+                      <th className="px-4 py-3.5">Batch No.</th>
+                      <th className="px-4 py-3.5">Expiry Date</th>
+                      <th className="px-4 py-3.5 text-right">
                         PTR - Price to Retail (Hospital)
                       </th>
-                      <th className="px-5 py-3.5 text-right">
+                      <th className="px-4 py-3.5 text-right">
                         PTC - Price to Consumer
                       </th>
-                      <th className="px-5 py-3.5 text-center">Stock Status</th>
+                      <th className="px-4 py-3.5 text-right">MRP</th>
+                      <th className="px-4 py-3.5 text-center">Stock Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1184,22 +1246,31 @@ export function PublicQrView({
                           key={med.id}
                           className="transition-colors odd:bg-white even:bg-slate-50/50 hover:bg-emerald-50/40"
                         >
-                          <td className="px-5 py-4 text-xs font-medium text-slate-600">
+                          <td className="px-4 py-4 text-xs font-medium text-slate-600">
                             {med.manufacturerName}
                           </td>
-                          <td className="px-5 py-4 text-sm font-bold text-slate-900">
+                          <td className="px-4 py-4 text-sm font-bold text-slate-900">
                             {med.brandName}
                           </td>
-                          <td className="px-5 py-4 text-xs font-semibold text-emerald-900">
+                          <td className="px-4 py-4 text-xs font-semibold text-emerald-900">
                             {med.genericName}
                           </td>
-                          <td className="px-5 py-4 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-slate-800 sm:text-sm">
+                          <td className="px-4 py-4 font-mono text-xs font-semibold whitespace-nowrap text-slate-700">
+                            {med.batchNumber || "—"}
+                          </td>
+                          <td className="px-4 py-4 text-xs font-semibold whitespace-nowrap text-slate-700">
+                            {formatExpiryDate(med.expiryDate)}
+                          </td>
+                          <td className="px-4 py-4 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-slate-800 sm:text-sm">
                             {formatCurrencyINR(med.ptr)}
                           </td>
-                          <td className="px-5 py-4 text-right font-mono text-xs font-extrabold tabular-nums whitespace-nowrap text-emerald-900 sm:text-sm">
+                          <td className="px-4 py-4 text-right font-mono text-xs font-extrabold tabular-nums whitespace-nowrap text-emerald-900 sm:text-sm">
                             {formatCurrencyINR(med.ptc)}
                           </td>
-                          <td className="px-5 py-4 text-center whitespace-nowrap">
+                          <td className="px-4 py-4 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-slate-700 sm:text-sm">
+                            {med.mrp != null ? formatCurrencyINR(med.mrp) : "—"}
+                          </td>
+                          <td className="px-4 py-4 text-center whitespace-nowrap">
                             <span
                               className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
                                 isAvailable
