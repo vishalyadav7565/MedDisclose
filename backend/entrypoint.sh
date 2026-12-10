@@ -30,6 +30,11 @@ fi
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput
 
+if [ -n "${DJANGO_SUPERUSER_USERNAME}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD}" ]; then
+  DJANGO_SUPERUSER_EMAIL="${DJANGO_SUPERUSER_EMAIL:-admin@meddiscloseup.in}" \
+    python manage.py createsuperuser --noinput || true
+fi
+
 if [ "${SEED_DEMO_DATA}" = "true" ] || [ "${SEED_DEMO_DATA}" = "1" ]; then
   python manage.py seed_demo_data
 elif [ -z "${SEED_DEMO_DATA}" ]; then
