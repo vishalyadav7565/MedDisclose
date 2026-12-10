@@ -404,6 +404,7 @@ class MedDiscloseBackendTests(APITestCase):
             "slug": "DIRECTMEDICAL",
             "pharmacy_type": "RETAIL",
             "license_no": "UP-32-20B/21B-2026-7777",
+            "second_license_no": "UP-32-20/21-2026-8888",
             "license_holder_name": "Vikram Singh",
             "license_document": SimpleUploadedFile(
                 "drug_license.pdf", b"%PDF-1.4 direct license", content_type="application/pdf"
@@ -422,3 +423,35 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertIn("access", resp.data)
         self.assertEqual(resp.data["pharmacy"]["slug"], "DIRECTMEDICAL")
+        self.assertEqual(
+            resp.data["pharmacy"]["second_license_no"], "UP-32-20/21-2026-8888"
+        )
+
+        # Public store detail & directory search by second_license_no
+        detail_resp = self.client.get("/api/public/store/DIRECTMEDICAL/")
+        self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            detail_resp.data["second_license_no"], "UP-32-20/21-2026-8888"
+        )
+
+        dir_resp = self.client.get(
+            "/api/public/directory/?search=UP-32-20/21-2026-8888"
+        )
+        self.assertEqual(dir_resp.status_code, status.HTTP_200_OK)
+        rows = (
+            dir_resp.data
+            if isinstance(dir_resp.data, list)
+            else dir_resp.data.get("results", [])
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["slug"], "DIRECTMEDICAL")
+
+        # Update second_license_no via admin profile endpoint
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {resp.data['access']}")
+        patch_resp = self.client.patch(
+            "/api/admin/pharmacy/profile/",
+            {"second_license_no": "UP-32-21C-2026-9090"},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data["second_license_no"], "UP-32-21C-2026-9090")

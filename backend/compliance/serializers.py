@@ -60,6 +60,7 @@ class PharmacyDirectorySerializer(serializers.ModelSerializer):
             "name",
             "pharmacy_type",
             "license_no",
+            "second_license_no",
             "pincode",
             "district",
             "state",
@@ -93,6 +94,7 @@ class PharmacyPublicDetailSerializer(serializers.ModelSerializer):
             "name",
             "pharmacy_type",
             "license_no",
+            "second_license_no",
             "license_holder_name",
             "license_document_url",
             "address",
@@ -234,6 +236,9 @@ class RegisterPharmacySerializer(serializers.Serializer):
         default=Pharmacy.PharmacyType.RETAIL,
     )
     license_no = serializers.CharField(max_length=120)
+    second_license_no = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, default=""
+    )
     license_holder_name = serializers.CharField(max_length=255)
     license_document = serializers.FileField(
         required=True,
@@ -317,6 +322,9 @@ class RegisterPharmacySerializer(serializers.Serializer):
                 name=validated_data["name"].strip(),
                 pharmacy_type=validated_data["pharmacy_type"],
                 license_no=validated_data["license_no"].strip(),
+                second_license_no=(
+                    validated_data.get("second_license_no") or ""
+                ).strip(),
                 license_holder_name=validated_data["license_holder_name"].strip(),
                 license_document=validated_data.get("license_document"),
                 address=validated_data["address"].strip(),
@@ -424,6 +432,7 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
             "name",
             "pharmacy_type",
             "license_no",
+            "second_license_no",
             "license_holder_name",
             "license_document",
             "license_document_url",

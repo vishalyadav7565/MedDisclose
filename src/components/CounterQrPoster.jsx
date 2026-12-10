@@ -220,6 +220,7 @@ export function CounterQrPoster({
           </span>
           <span className="font-mono text-sm font-extrabold text-slate-950 sm:text-base">
             {store.drugLicenseNumber}
+            {store.secondDrugLicenseNumber ? ` • ${store.secondDrugLicenseNumber}` : ""}
           </span>
         </div>
 

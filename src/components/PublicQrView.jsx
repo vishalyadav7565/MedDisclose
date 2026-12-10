@@ -754,6 +754,14 @@ export function PublicQrView({
                   <dd className="mt-1 font-mono text-sm font-extrabold leading-snug text-emerald-800 break-words">
                     {store.drugLicenseNumber}
                   </dd>
+                  {store.secondDrugLicenseNumber && (
+                    <dd className="mt-1 font-mono text-xs font-bold leading-snug text-emerald-700 break-words">
+                      <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        2nd Lic:{" "}
+                      </span>
+                      {store.secondDrugLicenseNumber}
+                    </dd>
+                  )}
                 </div>
               </div>
 
@@ -1521,6 +1529,14 @@ export function PublicQrView({
                       {store.drugLicenseNumber}
                     </dd>
                   </div>
+                  {store.secondDrugLicenseNumber && (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-slate-500">Second License Number:</dt>
+                      <dd className="font-mono font-bold text-slate-900">
+                        {store.secondDrugLicenseNumber}
+                      </dd>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-2">
                     <dt className="text-slate-500">License Holder:</dt>
                     <dd className="font-semibold text-slate-900">

@@ -22,7 +22,14 @@ class PharmacyAdmin(admin.ModelAdmin):
         "weekly_update_ok",
     )
     list_filter = ("is_active", "pharmacy_type", "plan_type", "district")
-    search_fields = ("name", "slug", "license_no", "license_holder_name", "phone")
+    search_fields = (
+        "name",
+        "slug",
+        "license_no",
+        "second_license_no",
+        "license_holder_name",
+        "phone",
+    )
     inlines = [PharmacistInline]
     readonly_fields = ("created_at", "updated_at")
 

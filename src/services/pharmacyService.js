@@ -41,6 +41,7 @@ function mapDjangoStore(storePayload, medList = []) {
         : "Retail Medical Store",
     pharmacyTypeCode: storePayload.pharmacy_type,
     drugLicenseNumber: storePayload.license_no,
+    secondDrugLicenseNumber: storePayload.second_license_no || "",
     licenseHolderName: storePayload.license_holder_name,
     licenseDocumentUrl: storePayload.license_document_url || "",
     premisesAddress: storePayload.address,
@@ -94,6 +95,7 @@ export function mapStoreRow(row, medicineRows = []) {
     pharmacyName: row.pharmacy_name,
     pharmacyType: row.pharmacy_type,
     drugLicenseNumber: row.drug_license_number,
+    secondDrugLicenseNumber: row.second_drug_license_number || "",
     licenseHolderName: row.license_holder_name,
     licenseDocumentUrl: row.license_document_url || "",
     premisesAddress: row.premises_address,
@@ -123,6 +125,8 @@ function mapStoreInputToColumns(data) {
   if (data.pharmacyType !== undefined) cols.pharmacy_type = data.pharmacyType.trim();
   if (data.drugLicenseNumber !== undefined)
     cols.drug_license_number = data.drugLicenseNumber.trim();
+  if (data.secondDrugLicenseNumber !== undefined)
+    cols.second_drug_license_number = data.secondDrugLicenseNumber.trim();
   if (data.licenseHolderName !== undefined)
     cols.license_holder_name = data.licenseHolderName.trim();
   if (data.licenseDocumentUrl !== undefined)
@@ -160,6 +164,9 @@ export async function registerPharmacyWithDjango(payload) {
   if (payload.slug) fd.append("slug", normalizeSlug(payload.slug));
   fd.append("pharmacy_type", payload.pharmacyTypeCode || "RETAIL");
   fd.append("license_no", payload.drugLicenseNumber.trim());
+  if (payload.secondDrugLicenseNumber !== undefined) {
+    fd.append("second_license_no", payload.secondDrugLicenseNumber.trim());
+  }
   fd.append("license_holder_name", payload.licenseHolderName.trim());
   fd.append("address", payload.premisesAddress.trim());
   fd.append("pincode", (payload.pincode || "").trim());
@@ -220,6 +227,7 @@ export async function fetchPublicStoreDirectory() {
           ? "Hospital / In-Patient Pharmacy"
           : "Retail Medical Store",
       drugLicenseNumber: row.license_no,
+      secondDrugLicenseNumber: row.second_license_no || "",
       premisesAddress: row.address,
       district: row.district,
       pharmacistName: row.pharmacist_name || "",
@@ -234,6 +242,7 @@ export async function fetchPublicStoreDirectory() {
       pharmacyName: s.pharmacyName,
       pharmacyType: s.pharmacyType,
       drugLicenseNumber: s.drugLicenseNumber,
+      secondDrugLicenseNumber: s.secondDrugLicenseNumber || "",
       premisesAddress: s.premisesAddress,
       pharmacistName: s.pharmacist.name,
       isDemoFallback: true,
@@ -243,7 +252,7 @@ export async function fetchPublicStoreDirectory() {
   const { data, error } = await supabase
     .from("stores")
     .select(
-      "id, slug, pharmacy_name, pharmacy_type, drug_license_number, premises_address, pharmacist_name"
+      "id, slug, pharmacy_name, pharmacy_type, drug_license_number, second_drug_license_number, premises_address, pharmacist_name"
     )
     .order("created_at", { ascending: false })
     .limit(50);
@@ -255,6 +264,7 @@ export async function fetchPublicStoreDirectory() {
     pharmacyName: row.pharmacy_name,
     pharmacyType: row.pharmacy_type,
     drugLicenseNumber: row.drug_license_number,
+    secondDrugLicenseNumber: row.second_drug_license_number || "",
     premisesAddress: row.premises_address,
     pharmacistName: row.pharmacist_name,
     isDemoFallback: false,
@@ -428,6 +438,8 @@ export async function updateStoreProfile(storeId, patch) {
         fd.append("pharmacy_type", patch.pharmacyTypeCode);
       if (patch.drugLicenseNumber !== undefined)
         fd.append("license_no", patch.drugLicenseNumber);
+      if (patch.secondDrugLicenseNumber !== undefined)
+        fd.append("second_license_no", patch.secondDrugLicenseNumber);
       if (patch.licenseHolderName !== undefined)
         fd.append("license_holder_name", patch.licenseHolderName);
       if (patch.premisesAddress !== undefined)
@@ -458,6 +470,8 @@ export async function updateStoreProfile(storeId, patch) {
         body.pharmacy_type = patch.pharmacyTypeCode;
       if (patch.drugLicenseNumber !== undefined)
         body.license_no = patch.drugLicenseNumber;
+      if (patch.secondDrugLicenseNumber !== undefined)
+        body.second_license_no = patch.secondDrugLicenseNumber;
       if (patch.licenseHolderName !== undefined)
         body.license_holder_name = patch.licenseHolderName;
       if (patch.premisesAddress !== undefined) body.address = patch.premisesAddress;
@@ -490,6 +504,7 @@ export async function updateStoreProfile(storeId, patch) {
           : "Retail Medical Store",
       pharmacy_type_code: updated.pharmacy_type,
       drug_license_number: updated.license_no,
+      second_drug_license_number: updated.second_license_no || "",
       license_holder_name: updated.license_holder_name,
       license_document_url: updated.license_document_url || "",
       pincode: updated.pincode || "",

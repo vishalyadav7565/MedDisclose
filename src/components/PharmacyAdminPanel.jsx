@@ -186,6 +186,7 @@ export function PharmacyAdminPanel({
     pharmacyType: store.pharmacyType,
     slug: store.slug,
     drugLicenseNumber: store.drugLicenseNumber,
+    secondDrugLicenseNumber: store.secondDrugLicenseNumber || "",
     licenseHolderName: store.licenseHolderName,
     pincode: store.pincode || "",
     district: store.district || "",
@@ -211,6 +212,7 @@ export function PharmacyAdminPanel({
       pharmacyType: store.pharmacyType,
       slug: store.slug,
       drugLicenseNumber: store.drugLicenseNumber,
+      secondDrugLicenseNumber: store.secondDrugLicenseNumber || "",
       licenseHolderName: store.licenseHolderName,
       pincode: store.pincode || "",
       district: store.district || "",
@@ -1188,6 +1190,24 @@ export function PharmacyAdminPanel({
                 </div>
 
                 <div>
+                  <label className="block font-bold text-slate-700">
+                    Second Drug License Number (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={storeDraft.secondDrugLicenseNumber}
+                    onChange={(e) =>
+                      setStoreDraft({
+                        ...storeDraft,
+                        secondDrugLicenseNumber: e.target.value,
+                      })
+                    }
+                    placeholder="e.g. UP-32-20/21-2026-1234"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-semibold text-slate-900 focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
                   <label className="block font-bold text-slate-700">
                     License Holder Name *
                   </label>

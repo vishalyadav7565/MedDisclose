@@ -56,6 +56,7 @@ export function RegisterPage() {
       : "TRIAL"
   );
   const [drugLicenseNumber, setDrugLicenseNumber] = useState("");
+  const [secondDrugLicenseNumber, setSecondDrugLicenseNumber] = useState("");
   const [licenseHolderName, setLicenseHolderName] = useState("");
   const [pincode, setPincode] = useState("");
   const [district, setDistrict] = useState("");
@@ -207,6 +208,7 @@ export function RegisterPage() {
           pharmacyTypeCode,
           planType,
           drugLicenseNumber,
+          secondDrugLicenseNumber,
           licenseHolderName,
           pincode,
           district,
@@ -237,6 +239,7 @@ export function RegisterPage() {
             ? "Hospital / In-Patient Pharmacy"
             : "Retail Medical Store",
         drugLicenseNumber,
+        secondDrugLicenseNumber,
         licenseHolderName,
         phone,
         email,
@@ -459,6 +462,18 @@ export function RegisterPage() {
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Second Drug License Number (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={secondDrugLicenseNumber}
+                    onChange={(e) => setSecondDrugLicenseNumber(e.target.value)}
+                    placeholder="e.g. UP-32-20/21-2026-1234"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700">
                     License Holder Name *
                   </label>

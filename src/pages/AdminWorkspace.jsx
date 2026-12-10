@@ -48,6 +48,7 @@ function CompleteStoreOnboarding({ user, onCompleted }) {
   const [pharmacyName, setPharmacyName] = useState("");
   const [slug, setSlug] = useState("");
   const [drugLicenseNumber, setDrugLicenseNumber] = useState("");
+  const [secondDrugLicenseNumber, setSecondDrugLicenseNumber] = useState("");
   const [licenseHolderName, setLicenseHolderName] = useState("");
   const [phone, setPhone] = useState("");
   const [premisesAddress, setPremisesAddress] = useState("");
@@ -76,6 +77,7 @@ function CompleteStoreOnboarding({ user, onCompleted }) {
         slug: cleanSlug,
         pharmacyName,
         drugLicenseNumber,
+        secondDrugLicenseNumber,
         licenseHolderName,
         phone,
         email: user.email || "",
@@ -146,6 +148,18 @@ function CompleteStoreOnboarding({ user, onCompleted }) {
                 required
                 value={drugLicenseNumber}
                 onChange={(e) => setDrugLicenseNumber(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700">
+                Second Drug License Number (Optional)
+              </label>
+              <input
+                type="text"
+                value={secondDrugLicenseNumber}
+                onChange={(e) => setSecondDrugLicenseNumber(e.target.value)}
+                placeholder="e.g. UP-32-20/21-2026-1234"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
               />
             </div>
@@ -332,6 +346,8 @@ export function AdminWorkspace() {
       pharmacyType: updatedRow.pharmacy_type,
       pharmacyTypeCode: updatedRow.pharmacy_type_code || prev.pharmacyTypeCode,
       drugLicenseNumber: updatedRow.drug_license_number,
+      secondDrugLicenseNumber:
+        updatedRow.second_drug_license_number ?? prev.secondDrugLicenseNumber ?? "",
       licenseHolderName: updatedRow.license_holder_name,
       licenseDocumentUrl:
         updatedRow.license_document_url ?? prev.licenseDocumentUrl,

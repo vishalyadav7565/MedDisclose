@@ -11,6 +11,7 @@ create table if not exists public.stores (
   pharmacy_name text not null,
   pharmacy_type text not null default 'Retail & Hospital In-Patient Pharmacy',
   drug_license_number text not null,
+  second_drug_license_number text not null default '',
   license_holder_name text not null,
   license_document_url text not null default '',
   premises_address text not null,

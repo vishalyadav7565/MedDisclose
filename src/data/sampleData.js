@@ -17,6 +17,7 @@ export const INITIAL_STORES = [
     pharmacyName: "DEMO MEDICAL STORE",
     pharmacyType: "Retail & Hospital In-Patient Pharmacy",
     drugLicenseNumber: "UP-XX-20B/21B-2026-0001",
+    secondDrugLicenseNumber: "UP-XX-20/21-2026-0001",
     licenseHolderName: "Demo License Holder",
     premisesAddress:
       "Ground Floor, Demo Market Complex, Main Road, Uttar Pradesh - 226001",
@@ -223,6 +224,7 @@ export const INITIAL_STORES = [
     pharmacyName: "DEMO HOSPITAL PHARMACY",
     pharmacyType: "Retail & Hospital In-Patient Pharmacy",
     drugLicenseNumber: "UP-XX-20B/21B-2026-0002",
+    secondDrugLicenseNumber: "",
     licenseHolderName: "Demo Hospital Trust",
     premisesAddress:
       "Ground Floor, Demo Multispeciality Hospital, Uttar Pradesh - 226010",

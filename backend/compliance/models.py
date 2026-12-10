@@ -50,6 +50,12 @@ class Pharmacy(models.Model):
         default=PharmacyType.RETAIL,
     )
     license_no = models.CharField(max_length=120, db_index=True)
+    second_license_no = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        db_index=True,
+    )
     license_holder_name = models.CharField(max_length=255)
     license_document = models.FileField(
         upload_to="licenses/",

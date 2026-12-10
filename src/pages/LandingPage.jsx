@@ -90,6 +90,7 @@ export function LandingPage() {
         s.pharmacyName.toLowerCase().includes(q) ||
         s.premisesAddress.toLowerCase().includes(q) ||
         (s.drugLicenseNumber || "").toLowerCase().includes(q) ||
+        (s.secondDrugLicenseNumber || "").toLowerCase().includes(q) ||
         s.slug.toLowerCase().includes(q) ||
         (s.pharmacistName || "").toLowerCase().includes(q)
     );
@@ -650,6 +651,9 @@ export function LandingPage() {
                             <span>Lic:</span>
                             <span className="font-mono text-slate-900">
                               {s.drugLicenseNumber}
+                              {s.secondDrugLicenseNumber
+                                ? ` • ${s.secondDrugLicenseNumber}`
+                                : ""}
                             </span>
                           </p>
                         )}
