@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowDownAZ,
+  ArrowUpDown,
   ArrowUpZA,
   Award,
   BadgeCheck,
@@ -46,6 +47,7 @@ import {
   formatDateShortIST,
   formatExpiryDate,
   formatTimestampIST,
+  isImageUrl,
 } from "../data/sampleData";
 import { getPublicBaseUrl } from "../lib/supabase";
 
@@ -120,6 +122,60 @@ function MedicineBottleGraphic() {
   );
 }
 
+function DocumentPhotoPreview({ url, alt, compact = false }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [url]);
+
+  if (!url) return null;
+  const showImage = isImageUrl(url) && !imgFailed;
+
+  if (!showImage) {
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-50"
+      >
+        <span className="inline-flex items-center gap-2 truncate">
+          <FileCheck2 className="h-4 w-4 shrink-0 text-emerald-700" />
+          <span className="truncate">{alt}</span>
+        </span>
+        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+      </a>
+    );
+  }
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      title="Open full image in new tab"
+      className="group mt-2.5 block overflow-hidden rounded-xl border border-emerald-200 bg-white shadow-2xs transition-all hover:border-emerald-400 hover:shadow-sm"
+    >
+      <img
+        src={url}
+        alt={alt}
+        onError={() => setImgFailed(true)}
+        className={`w-full bg-slate-50 object-contain ${
+          compact ? "h-28" : "max-h-56"
+        }`}
+      />
+      <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/80 px-3 py-1.5 text-[11px] font-bold text-emerald-800 group-hover:bg-emerald-50">
+        <span className="truncate">{alt}</span>
+        <span className="inline-flex shrink-0 items-center gap-1">
+          <span>Full View</span>
+          <ExternalLink className="h-3 w-3" />
+        </span>
+      </div>
+    </a>
+  );
+}
+
 export function PublicQrView({
   store,
   lastUpdated,
@@ -131,6 +187,7 @@ export function PublicQrView({
   const [selectedCategory, setSelectedCategory] = useState("All Medicines");
   const [selectedManufacturer, setSelectedManufacturer] = useState("All Manufacturers");
   const [stockFilter, setStockFilter] = useState("all"); // "all" | "in_stock"
+  const [sortField, setSortField] = useState("brandName");
   const [sortOrder, setSortOrder] = useState("asc"); // "asc" | "desc"
   const [catalogView, setCatalogView] = useState("table"); // "table" | "grid"
 
@@ -184,19 +241,40 @@ export function PublicQrView({
       );
     });
 
-    return [...list].sort((a, b) =>
-      sortOrder === "asc"
-        ? a.brandName.localeCompare(b.brandName)
-        : b.brandName.localeCompare(a.brandName)
-    );
+    return [...list].sort((a, b) => {
+      const dir = sortOrder === "asc" ? 1 : -1;
+      if (sortField === "ptr" || sortField === "ptc" || sortField === "mrp") {
+        const av = a[sortField] ?? (sortOrder === "asc" ? Number.MAX_SAFE_INTEGER : -1);
+        const bv = b[sortField] ?? (sortOrder === "asc" ? Number.MAX_SAFE_INTEGER : -1);
+        return (Number(av) - Number(bv)) * dir;
+      }
+      if (sortField === "expiryDate") {
+        return String(a.expiryDate || "9999-12-31").localeCompare(
+          String(b.expiryDate || "9999-12-31")
+        ) * dir;
+      }
+      return (
+        String(a[sortField] || "").localeCompare(String(b[sortField] || "")) * dir
+      );
+    });
   }, [
     medicines,
     searchQuery,
     stockFilter,
     selectedCategory,
     selectedManufacturer,
+    sortField,
     sortOrder,
   ]);
+
+  const handleColumnSort = (field) => {
+    if (sortField === field) {
+      setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortOrder("asc");
+    }
+  };
 
   const availableCount = useMemo(
     () => medicines.filter((m) => m.stockStatus === "Available").length,
@@ -368,8 +446,9 @@ export function PublicQrView({
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-700 text-white">
               <Store className="h-3 w-3" />
             </span>
-            <span className="max-w-[160px] truncate sm:max-w-[220px]">
+            <span className="max-w-[180px] truncate sm:max-w-[260px]">
               {store.pharmacyName}
+              {store.hospitalName ? ` • ${store.hospitalName}` : ""}
             </span>
           </div>
         </div>
@@ -399,9 +478,17 @@ export function PublicQrView({
                       {store.pharmacyName}
                     </h1>
                   </div>
-                  <span className="mt-1 inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-600/20">
-                    {store.pharmacyType}
-                  </span>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-600/20">
+                      {store.pharmacyType}
+                    </span>
+                    {store.hospitalName && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-teal-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-2xs">
+                        <Building2 className="h-3 w-3 text-emerald-200" />
+                        <span>Hospital: {store.hospitalName}</span>
+                      </span>
+                    )}
+                  </div>
 
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
@@ -743,6 +830,22 @@ export function PublicQrView({
                 </div>
               </div>
 
+              {store.hospitalName && (
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-700 ring-1 ring-teal-200">
+                    <Building2 className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Hospital Name
+                    </dt>
+                    <dd className="mt-1 text-sm font-extrabold leading-snug text-teal-900">
+                      {store.hospitalName}
+                    </dd>
+                  </div>
+                </div>
+              )}
+
               <div className="flex min-w-0 items-start gap-3">
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
                   <FileCheck2 className="h-3.5 w-3.5" />
@@ -793,6 +896,19 @@ export function PublicQrView({
                 </div>
               </div>
             </dl>
+
+            {store.licenseDocumentUrl && (
+              <div className="mt-4 border-t border-slate-100 pt-3">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                  Uploaded Drug License Photo / Certificate
+                </p>
+                <DocumentPhotoPreview
+                  url={store.licenseDocumentUrl}
+                  alt="Drug License Certificate"
+                  compact
+                />
+              </div>
+            )}
           </div>
 
           {/* Card B — Appointed Pharmacist Details */}
@@ -837,8 +953,27 @@ export function PublicQrView({
                     {pharmacist.registrationNumber}
                   </span>
                 </div>
+                {store.hospitalName && (
+                  <p className="mt-2 flex items-center gap-1.5 text-[11px] font-bold text-teal-800">
+                    <Building2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>{store.hospitalName}</span>
+                  </p>
+                )}
               </div>
             </div>
+
+            {pharmacist.certificateUrl && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                  Uploaded Pharmacist Registration Certificate
+                </p>
+                <DocumentPhotoPreview
+                  url={pharmacist.certificateUrl}
+                  alt="Pharmacist Registration Certificate"
+                  compact
+                />
+              </div>
+            )}
           </div>
         </section>
 
@@ -858,6 +993,7 @@ export function PublicQrView({
                 <p className="mt-0.5 text-xs text-slate-500">
                   Showing {filteredMedicines.length} of {medicines.length}{" "}
                   disclosed medicines
+                  {store.hospitalName ? ` • ${store.hospitalName}` : ""}
                 </p>
               </div>
 
@@ -963,11 +1099,14 @@ export function PublicQrView({
                 >
                   <button
                     type="button"
-                    onClick={() => setSortOrder("asc")}
+                    onClick={() => {
+                      setSortField("brandName");
+                      setSortOrder("asc");
+                    }}
                     title="Sort A to Z"
                     aria-label="Sort A to Z"
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 transition-colors ${
-                      sortOrder === "asc"
+                      sortField === "brandName" && sortOrder === "asc"
                         ? "bg-slate-900 text-white shadow-xs"
                         : "text-slate-600 hover:text-slate-900"
                     }`}
@@ -977,11 +1116,14 @@ export function PublicQrView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSortOrder("desc")}
+                    onClick={() => {
+                      setSortField("brandName");
+                      setSortOrder("desc");
+                    }}
                     title="Sort Z to A"
                     aria-label="Sort Z to A"
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 transition-colors ${
-                      sortOrder === "desc"
+                      sortField === "brandName" && sortOrder === "desc"
                         ? "bg-slate-900 text-white shadow-xs"
                         : "text-slate-600 hover:text-slate-900"
                     }`}
@@ -1136,166 +1278,156 @@ export function PublicQrView({
               })}
             </div>
           ) : (
-            /* Compliance Price Table View (Default) */
-            <>
-              {/* Mobile Cards */}
-              <div className="divide-y divide-slate-200 md:hidden">
-                {filteredMedicines.map((med) => {
-                  const isAvailable = med.stockStatus === "Available";
-                  return (
-                    <article key={med.id} className="space-y-2.5 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="text-sm font-extrabold text-slate-900">
-                            {med.brandName}
-                          </h3>
-                          <p className="mt-0.5 text-xs font-semibold text-teal-800">
-                            {med.genericName}
-                          </p>
-                        </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                            isAvailable
-                              ? "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300"
-                              : "bg-rose-100 text-rose-800 ring-1 ring-rose-300"
-                          }`}
-                        >
-                          {med.stockStatus}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                        <div>
-                          <span className="font-medium text-slate-500">
-                            Manufacturer:{" "}
-                          </span>
-                          <span className="font-semibold text-slate-800">
-                            {med.manufacturerName}
-                          </span>
-                        </div>
-                        {(med.batchNumber || med.expiryDate) && (
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                            {med.batchNumber && (
-                              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-slate-700">
-                                Batch: {med.batchNumber}
-                              </span>
-                            )}
-                            {med.expiryDate && (
-                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-800">
-                                Exp: {formatExpiryDate(med.expiryDate)}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      <div
-                        className={`grid gap-2 ${
-                          med.mrp != null ? "grid-cols-3" : "grid-cols-2"
-                        }`}
+            /* Compliance Price Table View (Default — visible on Mobile & Desktop like ledger) */
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-emerald-200 bg-emerald-50/90 text-[11px] font-extrabold tracking-wide text-emerald-950">
+                    <th className="px-3 py-3 whitespace-nowrap">S.No.</th>
+                    <th className="px-3 py-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("brandName")}
+                        className="inline-flex items-center gap-1 font-extrabold hover:text-emerald-700"
                       >
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                          <div className="text-[10px] font-bold uppercase text-slate-500">
-                            PTR (Hospital)
-                          </div>
-                          <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-slate-900">
-                            {formatCurrencyINR(med.ptr)}
-                          </div>
-                        </div>
-                        <div className="rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-2">
-                          <div className="text-[10px] font-bold uppercase text-teal-800">
-                            PTC (Consumer)
-                          </div>
-                          <div className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-teal-950">
-                            {formatCurrencyINR(med.ptc)}
-                          </div>
-                        </div>
-                        {med.mrp != null && (
-                          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                            <div className="text-[10px] font-bold uppercase text-slate-500">
-                              MRP
-                            </div>
-                            <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-slate-800">
-                              {formatCurrencyINR(med.mrp)}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-
-              {/* Desktop Financial/Clinical Ledger */}
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-                      <th className="px-4 py-3.5">Manufacturer Name</th>
-                      <th className="px-4 py-3.5">Brand Name</th>
-                      <th className="px-4 py-3.5">Generic Drug Name</th>
-                      <th className="px-4 py-3.5">Batch No.</th>
-                      <th className="px-4 py-3.5">Expiry Date</th>
-                      <th className="px-4 py-3.5 text-right">
-                        PTR - Price to Retail (Hospital)
-                      </th>
-                      <th className="px-4 py-3.5 text-right">
-                        PTC - Price to Consumer
-                      </th>
-                      <th className="px-4 py-3.5 text-right">MRP</th>
-                      <th className="px-4 py-3.5 text-center">Stock Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredMedicines.map((med) => {
-                      const isAvailable = med.stockStatus === "Available";
-                      return (
-                        <tr
-                          key={med.id}
-                          className="transition-colors odd:bg-white even:bg-slate-50/50 hover:bg-emerald-50/40"
-                        >
-                          <td className="px-4 py-4 text-xs font-medium text-slate-600">
-                            {med.manufacturerName}
-                          </td>
-                          <td className="px-4 py-4 text-sm font-bold text-slate-900">
-                            {med.brandName}
-                          </td>
-                          <td className="px-4 py-4 text-xs font-semibold text-emerald-900">
-                            {med.genericName}
-                          </td>
-                          <td className="px-4 py-4 font-mono text-xs font-semibold whitespace-nowrap text-slate-700">
-                            {med.batchNumber || "—"}
-                          </td>
-                          <td className="px-4 py-4 text-xs font-semibold whitespace-nowrap text-slate-700">
-                            {formatExpiryDate(med.expiryDate)}
-                          </td>
-                          <td className="px-4 py-4 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-slate-800 sm:text-sm">
-                            {formatCurrencyINR(med.ptr)}
-                          </td>
-                          <td className="px-4 py-4 text-right font-mono text-xs font-extrabold tabular-nums whitespace-nowrap text-emerald-900 sm:text-sm">
-                            {formatCurrencyINR(med.ptc)}
-                          </td>
-                          <td className="px-4 py-4 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-slate-700 sm:text-sm">
-                            {med.mrp != null ? formatCurrencyINR(med.mrp) : "—"}
-                          </td>
-                          <td className="px-4 py-4 text-center whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                isAvailable
-                                  ? "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300"
-                                  : "bg-rose-100 text-rose-800 ring-1 ring-rose-300"
-                              }`}
-                            >
-                              {med.stockStatus}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
+                        <span>Brand Name</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("manufacturerName")}
+                        className="inline-flex items-center gap-1 font-extrabold hover:text-emerald-700"
+                      >
+                        <span>Company / Manufacturer</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("genericName")}
+                        className="inline-flex items-center gap-1 font-extrabold hover:text-emerald-700"
+                      >
+                        <span>Generic / Salt</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("batchNumber")}
+                        className="inline-flex items-center gap-1 font-extrabold hover:text-emerald-700"
+                      >
+                        <span>Batch No.</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("expiryDate")}
+                        className="inline-flex items-center gap-1 font-extrabold hover:text-emerald-700"
+                      >
+                        <span>Expiry Date</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("mrp")}
+                        className="inline-flex items-center justify-end gap-1 font-extrabold hover:text-emerald-700"
+                      >
+                        <span>MRP (₹)</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("ptr")}
+                        className="inline-flex items-center justify-end gap-1 font-extrabold hover:text-emerald-700"
+                      >
+                        <span>PTR (₹)</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("ptc")}
+                        className="inline-flex items-center justify-end gap-1 font-extrabold hover:text-emerald-700"
+                      >
+                        <span>PTC (₹)</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 text-center whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort("stockStatus")}
+                        className="inline-flex items-center gap-1 font-extrabold hover:text-emerald-700"
+                      >
+                        <span>Stock</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredMedicines.map((med, idx) => {
+                    const isAvailable = med.stockStatus === "Available";
+                    return (
+                      <tr
+                        key={med.id}
+                        className="transition-colors odd:bg-white even:bg-slate-50/50 hover:bg-emerald-50/40"
+                      >
+                        <td className="px-3 py-3.5 font-mono text-xs font-bold text-slate-500">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-extrabold text-emerald-950 sm:text-sm">
+                          {med.brandName}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-medium text-slate-700">
+                          {med.manufacturerName}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-semibold text-emerald-800">
+                          {med.genericName}
+                        </td>
+                        <td className="px-3 py-3.5 font-mono text-xs font-semibold whitespace-nowrap text-slate-800">
+                          {med.batchNumber || "—"}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-semibold whitespace-nowrap text-slate-800">
+                          {formatExpiryDate(med.expiryDate)}
+                        </td>
+                        <td className="px-3 py-3.5 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap text-slate-800 sm:text-sm">
+                          {med.mrp != null ? formatCurrencyINR(med.mrp) : "—"}
+                        </td>
+                        <td className="px-3 py-3.5 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap text-slate-900 sm:text-sm">
+                          {formatCurrencyINR(med.ptr)}
+                        </td>
+                        <td className="px-3 py-3.5 text-right font-mono text-xs font-extrabold tabular-nums whitespace-nowrap text-emerald-900 sm:text-sm">
+                          {formatCurrencyINR(med.ptc)}
+                        </td>
+                        <td className="px-3 py-3.5 text-center whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              isAvailable
+                                ? "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300"
+                                : "bg-rose-100 text-rose-800 ring-1 ring-rose-300"
+                            }`}
+                          >
+                            {med.stockStatus}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </main>
@@ -1317,6 +1449,11 @@ export function PublicQrView({
                   <h3 className="text-sm font-extrabold tracking-tight text-white sm:text-base">
                     {store.pharmacyName}
                   </h3>
+                  {store.hospitalName && (
+                    <p className="text-xs font-bold text-emerald-300">
+                      Under Hospital: {store.hospitalName}
+                    </p>
+                  )}
                   <p className="text-[11px] font-medium text-emerald-200/80">
                     MedDisclose UP • UPFSDA Compliance Portal
                   </p>
@@ -1496,7 +1633,7 @@ export function PublicQrView({
           aria-labelledby="cert-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 bg-teal-900 px-5 py-4 text-white">
               <div className="flex items-center gap-2">
                 <Award className="h-5 w-5 text-emerald-300" />
@@ -1522,6 +1659,12 @@ export function PublicQrView({
                 <p className="mt-1 text-base font-extrabold text-slate-900">
                   {store.pharmacyName}
                 </p>
+                {store.hospitalName && (
+                  <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-bold text-teal-800">
+                    <Building2 className="h-3.5 w-3.5 text-teal-700" />
+                    <span>Hospital: {store.hospitalName}</span>
+                  </p>
+                )}
                 <dl className="mt-3 space-y-1.5 text-xs">
                   <div className="flex justify-between gap-2">
                     <dt className="text-slate-500">License Number:</dt>
@@ -1551,15 +1694,21 @@ export function PublicQrView({
                   </div>
                 </dl>
                 {store.licenseDocumentUrl && (
-                  <a
-                    href={store.licenseDocumentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    <span>View Uploaded Drug License Document</span>
-                  </a>
+                  <>
+                    <DocumentPhotoPreview
+                      url={store.licenseDocumentUrl}
+                      alt="Drug License Certificate Photo"
+                    />
+                    <a
+                      href={store.licenseDocumentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>View Uploaded Drug License Document</span>
+                    </a>
+                  </>
                 )}
               </div>
 
@@ -1589,15 +1738,21 @@ export function PublicQrView({
                   </div>
                 </div>
                 {pharmacist.certificateUrl && (
-                  <a
-                    href={pharmacist.certificateUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    <span>View Uploaded Pharmacist Certificate</span>
-                  </a>
+                  <>
+                    <DocumentPhotoPreview
+                      url={pharmacist.certificateUrl}
+                      alt="Pharmacist Registration Certificate Photo"
+                    />
+                    <a
+                      href={pharmacist.certificateUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>View Uploaded Pharmacist Certificate</span>
+                    </a>
+                  </>
                 )}
               </div>
 
@@ -1647,6 +1802,7 @@ export function PublicQrView({
                 <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
                 <p className="mt-2 text-sm font-extrabold text-slate-900">
                   Prescription Sent to {store.pharmacyName}
+                  {store.hospitalName ? ` (${store.hospitalName})` : ""}
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
                   {pharmacist.name} will verify stock and share your PTR/PTC
@@ -1751,7 +1907,8 @@ export function PublicQrView({
                     Order Request Sent!
                   </h4>
                   <p className="mt-1 text-xs text-emerald-800">
-                    Queued at {store.pharmacyName} counter under{" "}
+                    Queued at {store.pharmacyName}
+                    {store.hospitalName ? ` (${store.hospitalName})` : ""} counter under{" "}
                     {pharmacist.name}.
                   </p>
                 </div>

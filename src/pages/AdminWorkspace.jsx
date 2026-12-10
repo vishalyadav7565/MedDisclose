@@ -46,6 +46,7 @@ const PENDING_STORE_STORAGE_KEY = "upfsda_pending_store_onboarding";
 
 function CompleteStoreOnboarding({ user, onCompleted }) {
   const [pharmacyName, setPharmacyName] = useState("");
+  const [hospitalName, setHospitalName] = useState("");
   const [slug, setSlug] = useState("");
   const [drugLicenseNumber, setDrugLicenseNumber] = useState("");
   const [secondDrugLicenseNumber, setSecondDrugLicenseNumber] = useState("");
@@ -76,6 +77,7 @@ function CompleteStoreOnboarding({ user, onCompleted }) {
       const created = await createStoreProfile(user.id, {
         slug: cleanSlug,
         pharmacyName,
+        hospitalName,
         drugLicenseNumber,
         secondDrugLicenseNumber,
         licenseHolderName,
@@ -124,6 +126,18 @@ function CompleteStoreOnboarding({ user, onCompleted }) {
                   setPharmacyName(e.target.value);
                   if (!slug) setSlug(normalizeSlug(e.target.value));
                 }}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700">
+                Hospital Name (Optional — if under a Hospital)
+              </label>
+              <input
+                type="text"
+                value={hospitalName}
+                onChange={(e) => setHospitalName(e.target.value)}
+                placeholder="e.g. Bhagwati Multispeciality Hospital"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -345,6 +359,7 @@ export function AdminWorkspace() {
       pharmacyName: updatedRow.pharmacy_name,
       pharmacyType: updatedRow.pharmacy_type,
       pharmacyTypeCode: updatedRow.pharmacy_type_code || prev.pharmacyTypeCode,
+      hospitalName: updatedRow.hospital_name ?? prev.hospitalName ?? "",
       drugLicenseNumber: updatedRow.drug_license_number,
       secondDrugLicenseNumber:
         updatedRow.second_drug_license_number ?? prev.secondDrugLicenseNumber ?? "",
@@ -486,6 +501,7 @@ export function AdminWorkspace() {
               <div>
                 <div className="text-xs font-extrabold tracking-tight text-white sm:text-sm">
                   {store ? store.pharmacyName : "UPFSDA Store Admin"}
+                  {store?.hospitalName ? ` • ${store.hospitalName}` : ""}
                 </div>
                 <div className="text-[11px] font-medium text-slate-400">
                   {user.email}

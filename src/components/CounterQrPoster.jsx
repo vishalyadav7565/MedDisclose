@@ -208,6 +208,11 @@ export function CounterQrPoster({
           >
             {store.pharmacyName}
           </h1>
+          {store.hospitalName && (
+            <p className="mt-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-400/20 px-3 py-0.5 text-xs font-extrabold text-emerald-200 ring-1 ring-emerald-300/30 sm:text-sm">
+              Hospital: {store.hospitalName}
+            </p>
+          )}
           <p className="mt-1 text-xs font-medium text-teal-100">
             {store.pharmacyType} • {store.fsdaOrderRef}
           </p>

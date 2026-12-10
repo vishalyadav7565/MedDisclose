@@ -155,6 +155,16 @@ def _send_pharmacy_portal_email(pharmacy: Pharmacy, recipient_email: str = "") -
     standee_url = f"{frontend_base}/admin/standee"
 
     subject = f"MedDisclose UP — {pharmacy.name} Portal, QR Code & Backpanel Link"
+    hospital_line = (
+        f"- Hospital Name: {pharmacy.hospital_name}\n"
+        if pharmacy.hospital_name
+        else ""
+    )
+    hospital_html = (
+        f" | Hospital: <strong>{pharmacy.hospital_name}</strong>"
+        if pharmacy.hospital_name
+        else ""
+    )
     second_license_line = (
         f"- Second Drug License No.: {pharmacy.second_license_no}\n"
         if pharmacy.second_license_no
@@ -176,6 +186,7 @@ def _send_pharmacy_portal_email(pharmacy: Pharmacy, recipient_email: str = "") -
         f"3. Public Customer QR Disclosure URL:\n"
         f"   {public_url}\n\n"
         f"Store Details:\n"
+        f"{hospital_line}"
         f"- Drug License No.: {pharmacy.license_no}\n"
         f"{second_license_line}"
         f"- Store Slug: {pharmacy.slug}\n"
@@ -192,7 +203,7 @@ def _send_pharmacy_portal_email(pharmacy: Pharmacy, recipient_email: str = "") -
         f"<p style='margin:0 0 8px'><strong>Printable QR Standee:</strong> <a href='{standee_url}'>{standee_url}</a></p>"
         f"<p style='margin:0'><strong>Public QR Store URL:</strong> <a href='{public_url}'>{public_url}</a></p>"
         f"</div>"
-        f"<p style='font-size:13px;color:#475569'>License: <strong>{pharmacy.license_no}</strong>{second_license_html} | Store Slug: <strong>{pharmacy.slug}</strong></p>"
+        f"<p style='font-size:13px;color:#475569'>License: <strong>{pharmacy.license_no}</strong>{second_license_html}{hospital_html} | Store Slug: <strong>{pharmacy.slug}</strong></p>"
         f"<p style='font-size:13px;color:#475569'>Your printable Counter QR Code PNG is attached to this email.</p>"
         f"</div>"
     )
@@ -236,7 +247,15 @@ class PublicPharmacyDirectoryView(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = PharmacyDirectorySerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["name", "district", "license_no", "second_license_no", "slug", "address"]
+    search_fields = [
+        "name",
+        "hospital_name",
+        "district",
+        "license_no",
+        "second_license_no",
+        "slug",
+        "address",
+    ]
     ordering_fields = ["name", "district", "last_stock_updated_at", "created_at"]
     ordering = ["name"]
 

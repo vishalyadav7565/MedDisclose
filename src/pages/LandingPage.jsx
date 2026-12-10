@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
+  Building2,
   Check,
   Clock,
   ExternalLink,
@@ -88,6 +89,7 @@ export function LandingPage() {
     return stores.filter(
       (s) =>
         s.pharmacyName.toLowerCase().includes(q) ||
+        (s.hospitalName || "").toLowerCase().includes(q) ||
         s.premisesAddress.toLowerCase().includes(q) ||
         (s.drugLicenseNumber || "").toLowerCase().includes(q) ||
         (s.secondDrugLicenseNumber || "").toLowerCase().includes(q) ||
@@ -644,6 +646,13 @@ export function LandingPage() {
                         <h3 className="mt-3 text-base font-extrabold tracking-tight text-slate-900 group-hover:text-emerald-800">
                           {s.pharmacyName}
                         </h3>
+
+                        {s.hospitalName && (
+                          <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-teal-800">
+                            <Building2 className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                            <span className="truncate">{s.hospitalName}</span>
+                          </p>
+                        )}
 
                         {s.drugLicenseNumber && (
                           <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">

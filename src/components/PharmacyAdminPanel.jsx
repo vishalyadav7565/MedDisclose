@@ -35,6 +35,7 @@ import {
   formatCurrencyINR,
   formatExpiryDate,
   formatTimestampIST,
+  isImageUrl,
 } from "../data/sampleData";
 
 const CATEGORY_OPTIONS = MEDICINE_CATEGORIES.filter(
@@ -184,6 +185,12 @@ export function PharmacyAdminPanel({
   const [storeDraft, setStoreDraft] = useState({
     pharmacyName: store.pharmacyName,
     pharmacyType: store.pharmacyType,
+    pharmacyTypeCode:
+      store.pharmacyTypeCode ||
+      (String(store.pharmacyType || "").toLowerCase().includes("hospital")
+        ? "HOSPITAL"
+        : "RETAIL"),
+    hospitalName: store.hospitalName || "",
     slug: store.slug,
     drugLicenseNumber: store.drugLicenseNumber,
     secondDrugLicenseNumber: store.secondDrugLicenseNumber || "",
@@ -206,10 +213,39 @@ export function PharmacyAdminPanel({
     certificateFile: null,
   });
 
+  const [licensePreviewUrl, setLicensePreviewUrl] = useState("");
+  const [pharmCertPreviewUrl, setPharmCertPreviewUrl] = useState("");
+
+  useEffect(() => {
+    if (!storeDraft.licenseDocumentFile || !storeDraft.licenseDocumentFile.type?.startsWith("image/")) {
+      setLicensePreviewUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(storeDraft.licenseDocumentFile);
+    setLicensePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [storeDraft.licenseDocumentFile]);
+
+  useEffect(() => {
+    if (!pharmDraft.certificateFile || !pharmDraft.certificateFile.type?.startsWith("image/")) {
+      setPharmCertPreviewUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(pharmDraft.certificateFile);
+    setPharmCertPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pharmDraft.certificateFile]);
+
   useEffect(() => {
     setStoreDraft({
       pharmacyName: store.pharmacyName,
       pharmacyType: store.pharmacyType,
+      pharmacyTypeCode:
+        store.pharmacyTypeCode ||
+        (String(store.pharmacyType || "").toLowerCase().includes("hospital")
+          ? "HOSPITAL"
+          : "RETAIL"),
+      hospitalName: store.hospitalName || "",
       slug: store.slug,
       drugLicenseNumber: store.drugLicenseNumber,
       secondDrugLicenseNumber: store.secondDrugLicenseNumber || "",
@@ -511,6 +547,12 @@ export function PharmacyAdminPanel({
           <h1 className="text-base font-extrabold text-slate-900 sm:text-lg">
             {store.pharmacyName} — Store Admin Portal
           </h1>
+          {store.hospitalName && (
+            <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-bold text-teal-800">
+              <Building2 className="h-3.5 w-3.5 text-teal-700" />
+              <span>Under Hospital: {store.hospitalName}</span>
+            </p>
+          )}
           <p className="text-xs text-slate-500">
             Public disclosure page:{" "}
             <a
@@ -1229,19 +1271,28 @@ export function PharmacyAdminPanel({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block font-bold text-slate-700">
-                    Pharmacy Type
+                    Pharmacy Category
                   </label>
-                  <input
-                    type="text"
-                    value={storeDraft.pharmacyType}
-                    onChange={(e) =>
+                  <select
+                    value={storeDraft.pharmacyTypeCode}
+                    onChange={(e) => {
+                      const code = e.target.value;
                       setStoreDraft({
                         ...storeDraft,
-                        pharmacyType: e.target.value,
-                      })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-teal-600 focus:outline-none"
-                  />
+                        pharmacyTypeCode: code,
+                        pharmacyType:
+                          code === "HOSPITAL"
+                            ? "Hospital / In-Patient Pharmacy"
+                            : "Retail Medical Store",
+                      });
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-teal-600 focus:outline-none"
+                  >
+                    <option value="RETAIL">Retail Medical Store</option>
+                    <option value="HOSPITAL">
+                      Hospital / In-Patient Pharmacy
+                    </option>
+                  </select>
                 </div>
 
                 <div>
@@ -1255,6 +1306,27 @@ export function PharmacyAdminPanel({
                       setStoreDraft({ ...storeDraft, email: e.target.value })
                     }
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-700">
+                    Hospital Name{" "}
+                    {storeDraft.pharmacyTypeCode === "HOSPITAL"
+                      ? "(Under which Medical Store operates)"
+                      : "(Optional — if Medical Store is inside / under a Hospital)"}
+                  </label>
+                  <input
+                    type="text"
+                    value={storeDraft.hospitalName}
+                    onChange={(e) =>
+                      setStoreDraft({
+                        ...storeDraft,
+                        hospitalName: e.target.value,
+                      })
+                    }
+                    placeholder="e.g. Bhagwati Multispeciality Hospital"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900 focus:border-teal-600 focus:outline-none"
                   />
                 </div>
               </div>
@@ -1360,15 +1432,23 @@ export function PharmacyAdminPanel({
 
               <div>
                 <label className="block font-bold text-slate-700">
-                  Update Drug License Certificate (PDF / Image)
+                  Update Drug License Certificate / Photo (PDF / Image)
                 </label>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
+                <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                  {(licensePreviewUrl ||
+                    isImageUrl(store.licenseDocumentUrl)) && (
+                    <img
+                      src={licensePreviewUrl || store.licenseDocumentUrl}
+                      alt="Drug license certificate"
+                      className="h-16 w-20 rounded-xl border border-teal-200 bg-slate-50 object-cover shadow-2xs"
+                    />
+                  )}
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3 py-1.5 font-bold text-teal-900 hover:bg-teal-100">
                     <FileCheck2 className="h-3.5 w-3.5" />
                     <span>
                       {storeDraft.licenseDocumentFile
                         ? storeDraft.licenseDocumentFile.name
-                        : "Choose Certificate"}
+                        : "Choose License Photo / PDF"}
                     </span>
                     <input
                       type="file"
@@ -1531,15 +1611,23 @@ export function PharmacyAdminPanel({
 
               <div>
                 <label className="block font-bold text-slate-700">
-                  Update Pharmacist Certificate (PDF / Image)
+                  Update Pharmacist Certificate / Photo (PDF / Image)
                 </label>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
+                <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                  {(pharmCertPreviewUrl ||
+                    isImageUrl(pharmacist.certificateUrl)) && (
+                    <img
+                      src={pharmCertPreviewUrl || pharmacist.certificateUrl}
+                      alt="Pharmacist registration certificate"
+                      className="h-16 w-20 rounded-xl border border-emerald-200 bg-slate-50 object-cover shadow-2xs"
+                    />
+                  )}
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-bold text-emerald-900 hover:bg-emerald-100">
                     <FileCheck2 className="h-3.5 w-3.5" />
                     <span>
                       {pharmDraft.certificateFile
                         ? pharmDraft.certificateFile.name
-                        : "Choose Certificate"}
+                        : "Choose Certificate Photo / PDF"}
                     </span>
                     <input
                       type="file"

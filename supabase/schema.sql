@@ -10,6 +10,7 @@ create table if not exists public.stores (
   slug text not null unique check (slug ~ '^[A-Z0-9_-]{3,40}$'),
   pharmacy_name text not null,
   pharmacy_type text not null default 'Retail & Hospital In-Patient Pharmacy',
+  hospital_name text not null default '',
   drug_license_number text not null,
   second_drug_license_number text not null default '',
   license_holder_name text not null,

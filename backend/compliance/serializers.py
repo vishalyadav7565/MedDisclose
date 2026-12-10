@@ -59,6 +59,7 @@ class PharmacyDirectorySerializer(serializers.ModelSerializer):
             "slug",
             "name",
             "pharmacy_type",
+            "hospital_name",
             "license_no",
             "second_license_no",
             "pincode",
@@ -93,6 +94,7 @@ class PharmacyPublicDetailSerializer(serializers.ModelSerializer):
             "slug",
             "name",
             "pharmacy_type",
+            "hospital_name",
             "license_no",
             "second_license_no",
             "license_holder_name",
@@ -235,6 +237,9 @@ class RegisterPharmacySerializer(serializers.Serializer):
         choices=Pharmacy.PharmacyType.choices,
         default=Pharmacy.PharmacyType.RETAIL,
     )
+    hospital_name = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
     license_no = serializers.CharField(max_length=120)
     second_license_no = serializers.CharField(
         max_length=120, required=False, allow_blank=True, default=""
@@ -321,6 +326,7 @@ class RegisterPharmacySerializer(serializers.Serializer):
                 slug=validated_data.get("slug", ""),
                 name=validated_data["name"].strip(),
                 pharmacy_type=validated_data["pharmacy_type"],
+                hospital_name=(validated_data.get("hospital_name") or "").strip(),
                 license_no=validated_data["license_no"].strip(),
                 second_license_no=(
                     validated_data.get("second_license_no") or ""
@@ -431,6 +437,7 @@ class AdminPharmacyProfileSerializer(serializers.ModelSerializer):
             "slug",
             "name",
             "pharmacy_type",
+            "hospital_name",
             "license_no",
             "second_license_no",
             "license_holder_name",

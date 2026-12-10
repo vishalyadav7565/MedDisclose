@@ -1,6 +1,7 @@
 from io import BytesIO
 import shutil
 import tempfile
+from pathlib import Path
 from PIL import Image
 from django.core import mail
 from django.core.exceptions import ValidationError
@@ -11,7 +12,7 @@ from openpyxl import Workbook
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from compliance.models import MedicineStock, Pharmacy, StockUpdateLog
+from compliance.models import MedicineStock, Pharmacy, StockUpdateLog, StoredMedia
 
 TEMP_MEDIA_DIR = tempfile.mkdtemp(prefix="meddisclose_test_media_")
 
@@ -402,7 +403,8 @@ class MedDiscloseBackendTests(APITestCase):
             "password": "StrongPassword123",
             "name": "Direct Medical Store",
             "slug": "DIRECTMEDICAL",
-            "pharmacy_type": "RETAIL",
+            "pharmacy_type": "HOSPITAL",
+            "hospital_name": "Awadh Multispeciality Hospital",
             "license_no": "UP-32-20B/21B-2026-7777",
             "second_license_no": "UP-32-20/21-2026-8888",
             "license_holder_name": "Vikram Singh",
@@ -426,12 +428,18 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(
             resp.data["pharmacy"]["second_license_no"], "UP-32-20/21-2026-8888"
         )
+        self.assertEqual(
+            resp.data["pharmacy"]["hospital_name"], "Awadh Multispeciality Hospital"
+        )
 
-        # Public store detail & directory search by second_license_no
+        # Public store detail & directory search by second_license_no and hospital_name
         detail_resp = self.client.get("/api/public/store/DIRECTMEDICAL/")
         self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(
             detail_resp.data["second_license_no"], "UP-32-20/21-2026-8888"
+        )
+        self.assertEqual(
+            detail_resp.data["hospital_name"], "Awadh Multispeciality Hospital"
         )
 
         dir_resp = self.client.get(
@@ -446,12 +454,42 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["slug"], "DIRECTMEDICAL")
 
-        # Update second_license_no via admin profile endpoint
+        hosp_dir_resp = self.client.get(
+            "/api/public/directory/?search=Awadh%20Multispeciality"
+        )
+        self.assertEqual(hosp_dir_resp.status_code, status.HTTP_200_OK)
+        hosp_rows = (
+            hosp_dir_resp.data
+            if isinstance(hosp_dir_resp.data, list)
+            else hosp_dir_resp.data.get("results", [])
+        )
+        self.assertEqual(len(hosp_rows), 1)
+        self.assertEqual(hosp_rows[0]["hospital_name"], "Awadh Multispeciality Hospital")
+
+        # StoredMedia persistence: delete uploaded pharmacist photo from local disk and confirm /media/ still serves it
+        created_store = Pharmacy.objects.get(slug="DIRECTMEDICAL")
+        active_pharm = created_store.pharmacists.first()
+        photo_rel_name = active_pharm.photo.name
+        self.assertTrue(StoredMedia.objects.filter(name=photo_rel_name).exists())
+        local_photo_path = Path(TEMP_MEDIA_DIR) / photo_rel_name
+        if local_photo_path.exists():
+            local_photo_path.unlink()
+        media_resp = self.client.get(f"/media/{photo_rel_name}")
+        self.assertEqual(media_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(media_resp.content.startswith(b"\x89PNG"))
+
+        # Update second_license_no and hospital_name via admin profile endpoint
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {resp.data['access']}")
         patch_resp = self.client.patch(
             "/api/admin/pharmacy/profile/",
-            {"second_license_no": "UP-32-21C-2026-9090"},
+            {
+                "second_license_no": "UP-32-21C-2026-9090",
+                "hospital_name": "Awadh Trauma & Medical Center",
+            },
             format="json",
         )
         self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(patch_resp.data["second_license_no"], "UP-32-21C-2026-9090")
+        self.assertEqual(
+            patch_resp.data["hospital_name"], "Awadh Trauma & Medical Center"
+        )

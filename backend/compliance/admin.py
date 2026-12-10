@@ -13,6 +13,7 @@ class PharmacistInline(admin.TabularInline):
 class PharmacyAdmin(admin.ModelAdmin):
     list_display = (
         "name",
+        "hospital_name",
         "slug",
         "district",
         "pharmacy_type",
@@ -24,6 +25,7 @@ class PharmacyAdmin(admin.ModelAdmin):
     list_filter = ("is_active", "pharmacy_type", "plan_type", "district")
     search_fields = (
         "name",
+        "hospital_name",
         "slug",
         "license_no",
         "second_license_no",

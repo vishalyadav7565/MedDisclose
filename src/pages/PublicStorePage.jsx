@@ -37,6 +37,17 @@ export function PublicStorePage() {
     };
   }, [slug]);
 
+  useEffect(() => {
+    if (!store) return undefined;
+    const prevTitle = document.title;
+    document.title = store.hospitalName
+      ? `${store.pharmacyName} (${store.hospitalName}) — MedDisclose UP`
+      : `${store.pharmacyName} — MedDisclose UP`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [store]);
+
   if (loading) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#f3f6f5] text-slate-700">

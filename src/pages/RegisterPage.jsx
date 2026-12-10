@@ -48,6 +48,7 @@ export function RegisterPage() {
   const [pharmacyTypeCode, setPharmacyTypeCode] = useState(
     selectedPlan === "hospital" ? "HOSPITAL" : "RETAIL"
   );
+  const [hospitalName, setHospitalName] = useState("");
   const [planType, setPlanType] = useState(
     selectedPlan === "hospital"
       ? "HOSPITAL_ANNUAL"
@@ -68,6 +69,7 @@ export function RegisterPage() {
   const [premisesAddress, setPremisesAddress] = useState("");
   const [timings, setTimings] = useState("Open Daily: 08:00 AM – 11:00 PM");
   const [licenseDocumentFile, setLicenseDocumentFile] = useState(null);
+  const [licenseDocumentPreview, setLicenseDocumentPreview] = useState("");
 
   // 3. Pharmacist, Photo & Certificate State
   const [pharmacistName, setPharmacistName] = useState("");
@@ -83,6 +85,16 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [emailConfirmSent, setEmailConfirmSent] = useState(false);
+
+  useEffect(() => {
+    if (!licenseDocumentFile || !licenseDocumentFile.type?.startsWith("image/")) {
+      setLicenseDocumentPreview("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(licenseDocumentFile);
+    setLicenseDocumentPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [licenseDocumentFile]);
 
   useEffect(() => {
     if (!pharmacistPhotoFile) {
@@ -206,6 +218,7 @@ export function RegisterPage() {
           pharmacyName,
           slug: cleanSlug,
           pharmacyTypeCode,
+          hospitalName,
           planType,
           drugLicenseNumber,
           secondDrugLicenseNumber,
@@ -238,6 +251,7 @@ export function RegisterPage() {
           pharmacyTypeCode === "HOSPITAL"
             ? "Hospital / In-Patient Pharmacy"
             : "Retail Medical Store",
+        hospitalName,
         drugLicenseNumber,
         secondDrugLicenseNumber,
         licenseHolderName,
@@ -519,6 +533,23 @@ export function RegisterPage() {
                     </option>
                   </select>
                 </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Hospital Name{" "}
+                    {pharmacyTypeCode === "HOSPITAL"
+                      ? "(Under which Medical Store operates) *"
+                      : "(Optional — if Medical Store is inside / under a Hospital)"}
+                  </label>
+                  <input
+                    type="text"
+                    required={pharmacyTypeCode === "HOSPITAL"}
+                    value={hospitalName}
+                    onChange={(e) => setHospitalName(e.target.value)}
+                    placeholder="e.g. Bhagwati Multispeciality Hospital"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
               </div>
 
               {/* PIN Code -> Auto-fill District & State */}
@@ -638,24 +669,36 @@ export function RegisterPage() {
                   Drug License Certificate Upload (Form 20B / 21B — PDF / Image) *
                 </label>
                 {licenseDocumentFile ? (
-                  <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileCheck2 className="h-4 w-4 shrink-0 text-emerald-700" />
-                      <span className="truncate font-bold text-emerald-950">
-                        {licenseDocumentFile.name}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-emerald-700">
-                        ({Math.max(1, Math.round(licenseDocumentFile.size / 1024))} KB)
-                      </span>
+                  <div className="mt-1.5 space-y-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {licenseDocumentPreview ? (
+                          <img
+                            src={licenseDocumentPreview}
+                            alt="Drug license preview"
+                            className="h-12 w-12 shrink-0 rounded-lg border border-emerald-300 bg-white object-cover"
+                          />
+                        ) : (
+                          <FileCheck2 className="h-4 w-4 shrink-0 text-emerald-700" />
+                        )}
+                        <div className="min-w-0">
+                          <span className="block truncate font-bold text-emerald-950">
+                            {licenseDocumentFile.name}
+                          </span>
+                          <span className="text-[11px] text-emerald-700">
+                            ({Math.max(1, Math.round(licenseDocumentFile.size / 1024))} KB)
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLicenseDocumentFile(null)}
+                        className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-rose-600"
+                        aria-label="Remove drug license certificate"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setLicenseDocumentFile(null)}
-                      className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-rose-600"
-                      aria-label="Remove drug license certificate"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
                   </div>
                 ) : (
                   <label className="mt-1.5 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/40 px-4 py-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-50">

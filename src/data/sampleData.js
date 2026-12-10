@@ -16,6 +16,7 @@ export const INITIAL_STORES = [
     slug: "DEMOMEDICALSTORE",
     pharmacyName: "DEMO MEDICAL STORE",
     pharmacyType: "Retail & Hospital In-Patient Pharmacy",
+    hospitalName: "",
     drugLicenseNumber: "UP-XX-20B/21B-2026-0001",
     secondDrugLicenseNumber: "UP-XX-20/21-2026-0001",
     licenseHolderName: "Demo License Holder",
@@ -222,7 +223,8 @@ export const INITIAL_STORES = [
     id: "store-demo-hospital",
     slug: "DEMOHOSPITALPHARMACY",
     pharmacyName: "DEMO HOSPITAL PHARMACY",
-    pharmacyType: "Retail & Hospital In-Patient Pharmacy",
+    pharmacyType: "Hospital / In-Patient Pharmacy",
+    hospitalName: "Demo Multispeciality Hospital",
     drugLicenseNumber: "UP-XX-20B/21B-2026-0002",
     secondDrugLicenseNumber: "",
     licenseHolderName: "Demo Hospital Trust",
@@ -240,6 +242,136 @@ export const INITIAL_STORES = [
       photoUrl: "",
     },
     medicines: [
+      {
+        id: "shs-1",
+        manufacturerName: "Sun Pharmaceutical Industries Ltd.",
+        brandName: "AB-PHYLIN SR TAB",
+        genericName: "Acebrophylline 200mg SR",
+        batchNumber: "I1726051",
+        expiryDate: "2028-06-30",
+        category: "Allergy & Respiratory",
+        ptr: 287.04,
+        ptc: 312.0,
+        mrp: 312.0,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-2",
+        manufacturerName: "Indian Immunologicals Ltd.",
+        brandName: "ABHAYRAB VAIL",
+        genericName: "Rabies Vaccine (Inactivated)",
+        batchNumber: "GTH2592A",
+        expiryDate: "2028-07-31",
+        category: "Antibiotics & IV",
+        ptr: 372.2,
+        ptc: 404.57,
+        mrp: 404.57,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-3",
+        manufacturerName: "Advit Pharma",
+        brandName: "ACIFINE - MR TAB",
+        genericName: "Aceclofenac 100mg + Paracetamol 325mg + Chlorzoxazone 250mg",
+        batchNumber: "DT260681A",
+        expiryDate: "2028-03-31",
+        category: "Fever & Pain",
+        ptr: 233.1,
+        ptc: 259.0,
+        mrp: 259.0,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-4",
+        manufacturerName: "Cadila Pharmaceuticals Ltd.",
+        brandName: "ACILOC AMPUL",
+        genericName: "Ranitidine 25mg/ml Injection",
+        batchNumber: "IN26019",
+        expiryDate: "2028-03-31",
+        category: "Gastro & Acidity",
+        ptr: 7.4,
+        ptc: 8.22,
+        mrp: 8.22,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-5",
+        manufacturerName: "Neon Laboratories Ltd.",
+        brandName: "ADRENALINE TARTATE INJ 1ML",
+        genericName: "Adrenaline Bitartrate Injection IP 1ml",
+        batchNumber: "AD-211",
+        expiryDate: "2027-06-30",
+        category: "Cardiac & Diabetes",
+        ptr: 4.05,
+        ptc: 4.5,
+        mrp: 4.5,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-6",
+        manufacturerName: "Samarth Life Sciences",
+        brandName: "ADRENOR INJ",
+        genericName: "Noradrenaline Bitartrate Injection IP",
+        batchNumber: "INABAK60",
+        expiryDate: "2027-02-28",
+        category: "Cardiac & Diabetes",
+        ptr: 39.33,
+        ptc: 43.7,
+        mrp: 43.7,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-7",
+        manufacturerName: "Advit Pharma",
+        brandName: "ADVIN TAB",
+        genericName: "Aceclofenac + Paracetamol Tablet",
+        batchNumber: "FT260452",
+        expiryDate: "2028-03-31",
+        category: "Fever & Pain",
+        ptr: 166.5,
+        ptc: 185.0,
+        mrp: 185.0,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-8",
+        manufacturerName: "Neon Laboratories Ltd.",
+        brandName: "ADZOCINE INJ",
+        genericName: "Pentazocine Lactate Injection IP",
+        batchNumber: "PTO-255C",
+        expiryDate: "2028-03-31",
+        category: "Fever & Pain",
+        ptr: 72.56,
+        ptc: 80.62,
+        mrp: 80.62,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-9",
+        manufacturerName: "Alkem Laboratories Ltd.",
+        brandName: "ALCIFLOX 250 MG",
+        genericName: "Ciprofloxacin IP 250mg",
+        batchNumber: "26270006",
+        expiryDate: "2029-12-31",
+        category: "Antibiotics & IV",
+        ptr: 21.05,
+        ptc: 23.39,
+        mrp: 23.39,
+        stockStatus: "Available",
+      },
+      {
+        id: "shs-10",
+        manufacturerName: "Alde Medi Impex",
+        brandName: "ALDOVYA HUNGRY SYP",
+        genericName: "Cyproheptadine + Tricholine Citrate Syrup",
+        batchNumber: "BAL25196",
+        expiryDate: "2027-10-31",
+        category: "Vitamins & Care",
+        ptr: 121.5,
+        ptc: 135.0,
+        mrp: 135.0,
+        stockStatus: "Available",
+      },
       {
         id: "aro-1",
         manufacturerName: "Cipla Ltd.",
@@ -395,13 +527,15 @@ export function formatExpiryDate(value) {
   if (!value) return "—";
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
   if (!match) return String(value);
-  const dt = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return `${Number(match[2])}/${match[1].slice(-2)}`;
+}
+
+export function isImageUrl(url) {
+  if (!url) return false;
+  const raw = String(url).trim();
+  return (
+    raw.startsWith("data:image/") ||
+    raw.startsWith("blob:") ||
+    /\.(png|jpe?g|webp|gif|bmp|svg)(\?|#|$)/i.test(raw)
   );
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(dt);
 }

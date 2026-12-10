@@ -49,6 +49,13 @@ class Pharmacy(models.Model):
         choices=PharmacyType.choices,
         default=PharmacyType.RETAIL,
     )
+    hospital_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text="Hospital name if this medical store operates under a hospital.",
+    )
     license_no = models.CharField(max_length=120, db_index=True)
     second_license_no = models.CharField(
         max_length=120,
@@ -308,4 +315,20 @@ class EmailOTP(models.Model):
 
     def __str__(self) -> str:
         return f"{self.email} ({'verified' if self.is_verified else 'pending'})"
+
+
+class StoredMedia(models.Model):
+    """Database-backed persistence for uploaded certificates, photos, and QR PNGs."""
+
+    name = models.CharField(max_length=500, unique=True, db_index=True)
+    content_type = models.CharField(max_length=120, default="application/octet-stream")
+    data = models.BinaryField()
+    size = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.size} bytes)"
 
