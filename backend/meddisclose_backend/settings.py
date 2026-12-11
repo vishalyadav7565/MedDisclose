@@ -25,12 +25,16 @@ ALLOWED_HOSTS = [
     h.strip()
     for h in os.environ.get(
         "DJANGO_ALLOWED_HOSTS",
-        "localhost,127.0.0.1,meddisclose-production.up.railway.app",
+        "localhost,127.0.0.1,reconmart.up.railway.app,.up.railway.app",
     ).split(",")
     if h.strip()
 ]
 if RAILWAY_PUBLIC_DOMAIN and RAILWAY_PUBLIC_DOMAIN not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(RAILWAY_PUBLIC_DOMAIN)
+if RAILWAY_PUBLIC_DOMAIN or os.environ.get("RAILWAY_ENVIRONMENT"):
+    for _railway_host in ("reconmart.up.railway.app", ".up.railway.app"):
+        if _railway_host not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(_railway_host)
 
 _default_frontend_url = (
     f"https://{RAILWAY_PUBLIC_DOMAIN}"
@@ -174,18 +178,21 @@ CORS_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.environ.get(
         "CORS_ALLOWED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173,https://meddisclose-production.up.railway.app",
+        "http://localhost:5173,http://127.0.0.1:5173,https://reconmart.up.railway.app",
     ).split(",")
     if origin.strip()
 ]
 if FRONTEND_URL and FRONTEND_URL not in CORS_ALLOWED_ORIGINS:
     CORS_ALLOWED_ORIGINS.append(FRONTEND_URL)
+if RAILWAY_PUBLIC_DOMAIN or os.environ.get("RAILWAY_ENVIRONMENT"):
+    if "https://reconmart.up.railway.app" not in CORS_ALLOWED_ORIGINS:
+        CORS_ALLOWED_ORIGINS.append("https://reconmart.up.railway.app")
 
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r.strip()
     for r in os.environ.get(
         "CORS_ALLOWED_ORIGIN_REGEXES",
-        r"^https://.*\.vercel\.app$,^https://.*\.netlify\.app$",
+        r"^https://.*\.vercel\.app$,^https://.*\.netlify\.app$,^https://.*\.up\.railway\.app$",
     ).split(",")
     if r.strip()
 ]
@@ -195,7 +202,7 @@ CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.environ.get(
         "CSRF_TRUSTED_ORIGINS",
-        "https://meddisclose-production.up.railway.app",
+        "https://reconmart.up.railway.app,https://*.up.railway.app",
     ).split(",")
     if origin.strip()
 ]
@@ -205,6 +212,13 @@ if RAILWAY_PUBLIC_DOMAIN:
         CSRF_TRUSTED_ORIGINS.append(railway_origin)
 if FRONTEND_URL and FRONTEND_URL not in CSRF_TRUSTED_ORIGINS:
     CSRF_TRUSTED_ORIGINS.append(FRONTEND_URL)
+if RAILWAY_PUBLIC_DOMAIN or os.environ.get("RAILWAY_ENVIRONMENT"):
+    for _railway_origin in (
+        "https://reconmart.up.railway.app",
+        "https://*.up.railway.app",
+    ):
+        if _railway_origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(_railway_origin)
 
 SERVE_MEDIA = os.environ.get("SERVE_MEDIA", "True").lower() in ("1", "true", "yes")
 

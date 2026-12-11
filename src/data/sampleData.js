@@ -8,7 +8,7 @@ export const MEDICINE_CATEGORIES = [
   "Vitamins & Care",
 ];
 
-export const PUBLIC_DOMAIN_BASE = "https://boisterous-zuccutto-c0630d.netlify.app";
+export const PUBLIC_DOMAIN_BASE = "https://reconmart.up.railway.app";
 
 export const INITIAL_STORES = [
   {
