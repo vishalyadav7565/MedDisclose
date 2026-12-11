@@ -368,18 +368,25 @@ export function RegisterPage() {
         </Link>
 
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white">
-              <Shield className="h-5 w-5 text-emerald-100" />
-            </span>
-            <div>
-              <h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">
-                Register Pharmacy on ReconMart
-              </h1>
-              <p className="text-xs text-slate-500">
-                Pharmacist photo and Drug License certificates are required for
-                UPFSDA compliance
-              </p>
+          <div className="space-y-3 border-b border-slate-100 pb-4">
+            <img
+              src="/images/reconmart-logo.png"
+              alt="ReconMart"
+              className="h-9 w-auto object-contain"
+            />
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white">
+                <Shield className="h-5 w-5 text-emerald-100" />
+              </span>
+              <div>
+                <h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">
+                  Register Pharmacy on ReconMart
+                </h1>
+                <p className="text-xs text-slate-500">
+                  Pharmacist photo and Drug License certificates are required for
+                  UPFSDA compliance
+                </p>
+              </div>
             </div>
           </div>
 

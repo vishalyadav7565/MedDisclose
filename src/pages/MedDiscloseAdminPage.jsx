@@ -363,17 +363,24 @@ export function MedDiscloseAdminPage() {
           </Link>
 
           <div className="rounded-3xl border border-emerald-200/80 bg-white p-6 shadow-sm sm:p-8">
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-emerald-300 shadow-xs">
-                <Lock className="h-5 w-5" />
-              </span>
-              <div>
-                <h1 className="text-lg font-extrabold text-slate-900">
-                  ReconMart Platform Admin
-                </h1>
-                <p className="text-xs text-slate-500">
-                  Superuser sign-in to manage all registered stores &amp; hospitals
-                </p>
+            <div className="space-y-3">
+              <img
+                src="/images/reconmart-logo.png"
+                alt="ReconMart"
+                className="h-9 w-auto object-contain"
+              />
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-emerald-300 shadow-xs">
+                  <Lock className="h-5 w-5" />
+                </span>
+                <div>
+                  <h1 className="text-lg font-extrabold text-slate-900">
+                    ReconMart Platform Admin
+                  </h1>
+                  <p className="text-xs text-slate-500">
+                    Superuser sign-in to manage all registered stores &amp; hospitals
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -492,9 +499,16 @@ export function MedDiscloseAdminPage() {
       <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950 text-white shadow-sm">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-              <ShieldCheck className="h-5 w-5" />
-            </span>
+            <Link
+              to="/"
+              className="inline-flex shrink-0 rounded-xl bg-white/95 px-2.5 py-1 shadow-xs"
+            >
+              <img
+                src="/images/reconmart-logo.png"
+                alt="ReconMart"
+                className="h-7 w-auto object-contain"
+              />
+            </Link>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm font-extrabold tracking-tight text-white sm:text-base">

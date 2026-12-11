@@ -42,20 +42,11 @@ import { fetchPublicStoreDirectory } from "../services/pharmacyService";
 function MedDiscloseLogo() {
   return (
     <Link to="/" className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-xs">
-        <svg viewBox="0 0 40 40" className="h-6 w-6" aria-hidden="true">
-          <rect x="16.5" y="7" width="7" height="26" rx="2.5" fill="#ffffff" />
-          <rect x="7" y="16.5" width="26" height="7" rx="2.5" fill="#ffffff" />
-        </svg>
-      </span>
-      <div className="leading-tight">
-        <div className="text-sm font-extrabold tracking-tight text-slate-900 sm:text-base">
-          Recon<span className="text-emerald-700">Mart</span>
-        </div>
-        <div className="text-[10px] font-semibold text-slate-500">
-          UPFSDA Compliance Portal
-        </div>
-      </div>
+      <img
+        src="/images/reconmart-logo.png"
+        alt="ReconMart — UPFSDA Compliance Portal"
+        className="h-9 w-auto object-contain sm:h-10"
+      />
     </Link>
   );
 }
@@ -1045,34 +1036,16 @@ export function LandingPage() {
           <div className="grid grid-cols-1 gap-8 border-b border-white/10 pb-10 sm:grid-cols-2 lg:grid-cols-12">
             {/* Brand Column */}
             <div className="space-y-4 lg:col-span-4">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-xs">
-                  <svg viewBox="0 0 40 40" className="h-6 w-6" aria-hidden="true">
-                    <rect
-                      x="16.5"
-                      y="7"
-                      width="7"
-                      height="26"
-                      rx="2.5"
-                      fill="#ffffff"
-                    />
-                    <rect
-                      x="7"
-                      y="16.5"
-                      width="26"
-                      height="7"
-                      rx="2.5"
-                      fill="#ffffff"
-                    />
-                  </svg>
-                </span>
-                <div>
-                  <div className="text-base font-extrabold tracking-tight text-white">
-                    Recon<span className="text-emerald-300">Mart</span>
-                  </div>
-                  <div className="text-[11px] font-medium text-emerald-200/80">
-                    UPFSDA Compliance Portal
-                  </div>
+              <div className="inline-flex flex-col items-start gap-1.5">
+                <div className="inline-flex rounded-xl bg-white/95 px-3 py-1.5 shadow-xs">
+                  <img
+                    src="/images/reconmart-logo.png"
+                    alt="ReconMart"
+                    className="h-8 w-auto object-contain"
+                  />
+                </div>
+                <div className="text-[11px] font-medium text-emerald-200/80">
+                  UPFSDA Compliance Portal
                 </div>
               </div>
 

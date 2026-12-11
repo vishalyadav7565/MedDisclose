@@ -376,35 +376,12 @@ export function PublicQrView({
       {/* 0. Top MedDisclose Portal Utility Bar */}
       <header className="sticky top-0 z-30 border-b border-emerald-950/10 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-2.5 sm:px-6 lg:px-8">
-          <Link to="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-xs">
-              <svg viewBox="0 0 40 40" className="h-5 w-5" aria-hidden="true">
-                <rect
-                  x="16.5"
-                  y="7"
-                  width="7"
-                  height="26"
-                  rx="2.5"
-                  fill="#ffffff"
-                />
-                <rect
-                  x="7"
-                  y="16.5"
-                  width="26"
-                  height="7"
-                  rx="2.5"
-                  fill="#ffffff"
-                />
-              </svg>
-            </span>
-            <div className="leading-tight">
-              <div className="text-sm font-extrabold tracking-tight text-slate-900">
-                Recon<span className="text-emerald-700">Mart</span>
-              </div>
-              <div className="text-[10px] font-semibold text-slate-500">
-                UPFSDA Compliance Portal
-              </div>
-            </div>
+          <Link to="/" className="flex items-center gap-2">
+            <img
+              src="/images/reconmart-logo.png"
+              alt="ReconMart — UPFSDA Compliance Portal"
+              className="h-8 w-auto object-contain sm:h-9"
+            />
           </Link>
 
           <nav
