@@ -408,18 +408,39 @@ class LoginSerializer(serializers.Serializer):
                 {"identifier": "Provide username, email, or phone number."}
             )
 
-        user = User.objects.filter(username__iexact=raw_identifier).first()
-        if not user:
-            user = User.objects.filter(email__iexact=raw_identifier).first()
-        if not user:
-            pharmacy = Pharmacy.objects.filter(phone=raw_identifier).select_related("owner").first()
-            if pharmacy:
-                user = pharmacy.owner
+        candidates = []
+        seen_ids = set()
+        for qs in (
+            User.objects.filter(username__iexact=raw_identifier).order_by(
+                "-is_superuser", "-is_staff", "id"
+            ),
+            User.objects.filter(email__iexact=raw_identifier).order_by(
+                "-is_superuser", "-is_staff", "id"
+            ),
+        ):
+            for cand in qs:
+                if cand.id not in seen_ids:
+                    candidates.append(cand)
+                    seen_ids.add(cand.id)
 
-        if not user:
+        if not candidates:
+            pharmacy = (
+                Pharmacy.objects.filter(phone=raw_identifier)
+                .select_related("owner")
+                .first()
+            )
+            if pharmacy and pharmacy.owner:
+                candidates.append(pharmacy.owner)
+
+        if not candidates:
             raise serializers.ValidationError("Invalid credentials.")
 
-        authenticated = authenticate(username=user.username, password=password)
+        authenticated = None
+        for cand in candidates:
+            if cand.check_password(password):
+                authenticated = cand
+                break
+
         if not authenticated:
             raise serializers.ValidationError("Invalid credentials.")
         if not authenticated.is_active:

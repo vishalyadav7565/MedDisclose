@@ -533,20 +533,28 @@ class MedDiscloseBackendTests(APITestCase):
         denied = self.client.get("/api/platform/overview/")
         self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Create superuser & login via /api/auth/login/
+        # Create superuser & login via /api/auth/login/ (even if email matches an existing owner)
         User.objects.create_superuser(
             username="medadmin",
-            email="admin@meddisclose.in",
+            email="info@demomedicalstore.in",
             password="SuperSecret@123",
         )
         admin_login = self.client.post(
             "/api/auth/login/",
-            {"identifier": "admin@meddisclose.in", "password": "SuperSecret@123"},
+            {"identifier": "info@demomedicalstore.in", "password": "SuperSecret@123"},
             format="json",
         )
         self.assertEqual(admin_login.status_code, status.HTTP_200_OK)
         self.assertTrue(admin_login.data["user"]["is_superuser"])
         self.assertIsNone(admin_login.data["pharmacy"])
+        # Existing store owner with same email can still sign in with their own password
+        owner_same_email = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "info@demomedicalstore.in", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.assertEqual(owner_same_email.status_code, status.HTTP_200_OK)
+        self.assertFalse(owner_same_email.data["user"]["is_superuser"])
         self.client.credentials(
             HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
         )

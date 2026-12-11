@@ -30,9 +30,42 @@ fi
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput
 
-if [ -n "${DJANGO_SUPERUSER_USERNAME}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD}" ]; then
-  DJANGO_SUPERUSER_EMAIL="${DJANGO_SUPERUSER_EMAIL:-admin@meddiscloseup.in}" \
-    python manage.py createsuperuser --noinput || true
+if [ -n "${DJANGO_SUPERUSER_USERNAME}" ] || [ -n "${DJANGO_SUPERUSER_EMAIL}" ]; then
+  if [ -n "${DJANGO_SUPERUSER_PASSWORD}" ]; then
+    python - <<'EOF'
+import os, django
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "meddisclose_backend.settings")
+django.setup()
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
+email = (os.environ.get("DJANGO_SUPERUSER_EMAIL") or "admin@meddiscloseup.in").strip().lower()
+username = (os.environ.get("DJANGO_SUPERUSER_USERNAME") or email.split("@")[0]).strip()
+password = os.environ.get("DJANGO_SUPERUSER_PASSWORD", "").strip()
+
+if username and password:
+    user = User.objects.filter(username__iexact=username).first()
+    created = False
+    if not user:
+        user = User.objects.create(
+            username=username,
+            email=email,
+            is_staff=True,
+            is_superuser=True,
+            is_active=True,
+        )
+        created = True
+    else:
+        user.username = username
+        user.email = email
+        user.is_staff = True
+        user.is_superuser = True
+        user.is_active = True
+    user.set_password(password)
+    user.save()
+    print(f"Platform superuser {'created' if created else 'synced'}: {user.username} ({user.email})")
+EOF
+  fi
 fi
 
 if [ "${SEED_DEMO_DATA}" = "true" ] || [ "${SEED_DEMO_DATA}" = "1" ]; then
