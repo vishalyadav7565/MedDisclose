@@ -41,8 +41,8 @@ export function PublicStorePage() {
     if (!store) return undefined;
     const prevTitle = document.title;
     document.title = store.hospitalName
-      ? `${store.pharmacyName} (${store.hospitalName}) — MedDisclose UP`
-      : `${store.pharmacyName} — MedDisclose UP`;
+      ? `${store.pharmacyName} (${store.hospitalName}) — ReconMart`
+      : `${store.pharmacyName} — ReconMart`;
     return () => {
       document.title = prevTitle;
     };

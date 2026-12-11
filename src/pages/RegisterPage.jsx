@@ -374,7 +374,7 @@ export function RegisterPage() {
             </span>
             <div>
               <h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">
-                Register Pharmacy on MedDisclose UP
+                Register Pharmacy on ReconMart
               </h1>
               <p className="text-xs text-slate-500">
                 Pharmacist photo and Drug License certificates are required for

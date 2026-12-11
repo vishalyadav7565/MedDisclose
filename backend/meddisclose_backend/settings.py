@@ -273,7 +273,7 @@ else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 DEFAULT_FROM_EMAIL = os.environ.get(
-    "DEFAULT_FROM_EMAIL", "MedDisclose UP <noreply@meddiscloseup.in>"
+    "DEFAULT_FROM_EMAIL", "ReconMart <noreply@reconmart.in>"
 )
 OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "10"))
 

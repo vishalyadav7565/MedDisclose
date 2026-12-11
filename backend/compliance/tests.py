@@ -376,7 +376,7 @@ class MedDiscloseBackendTests(APITestCase):
         with override_settings(
             BREVO_API_KEY="xkeysib-test-key",
             EMAIL_BACKEND="compliance.email_backends.BrevoAPIEmailBackend",
-            DEFAULT_FROM_EMAIL="MedDisclose UP <sender@example.com>",
+            DEFAULT_FROM_EMAIL="ReconMart <sender@example.com>",
         ):
             with patch("urllib.request.urlopen", return_value=fake_resp) as mock_open:
                 msg = EmailMultiAlternatives(
@@ -392,7 +392,7 @@ class MedDiscloseBackendTests(APITestCase):
         req = mock_open.call_args[0][0]
         body = json.loads(req.data.decode("utf-8"))
         self.assertEqual(req.get_header("Api-key"), "xkeysib-test-key")
-        self.assertEqual(body["sender"], {"name": "MedDisclose UP", "email": "sender@example.com"})
+        self.assertEqual(body["sender"], {"name": "ReconMart", "email": "sender@example.com"})
         self.assertEqual(body["to"], [{"email": "owner@example.com"}])
         self.assertEqual(body["textContent"], "Code: 123456")
         self.assertEqual(body["htmlContent"], "<p>Code: <b>123456</b></p>")

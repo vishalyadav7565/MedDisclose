@@ -18,8 +18,8 @@ class Command(BaseCommand):
         )
         try:
             sent = send_mail(
-                subject="MedDisclose UP — Brevo SMTP Test Email",
-                message="Your MedDisclose UP Brevo SMTP configuration is working properly!",
+                subject="ReconMart — Brevo SMTP Test Email",
+                message="Your ReconMart Brevo SMTP configuration is working properly!",
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[recipient],
                 fail_silently=False,

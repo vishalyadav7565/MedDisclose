@@ -23,9 +23,9 @@ class IsPharmacyOwner(BasePermission):
 
 
 class IsPlatformAdmin(BasePermission):
-    """Restricts access to authenticated Django staff / superuser MedDisclose admins."""
+    """Restricts access to authenticated Django staff / superuser ReconMart admins."""
 
-    message = "MedDisclose Platform Admin (staff/superuser) privileges required."
+    message = "ReconMart Platform Admin (staff/superuser) privileges required."
 
     def has_permission(self, request, view):
         user = request.user

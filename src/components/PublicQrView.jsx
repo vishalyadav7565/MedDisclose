@@ -399,7 +399,7 @@ export function PublicQrView({
             </span>
             <div className="leading-tight">
               <div className="text-sm font-extrabold tracking-tight text-slate-900">
-                MedDisclose <span className="text-emerald-700">UP</span>
+                Recon<span className="text-emerald-700">Mart</span>
               </div>
               <div className="text-[10px] font-semibold text-slate-500">
                 UPFSDA Compliance Portal
@@ -1488,7 +1488,7 @@ export function PublicQrView({
                     </p>
                   )}
                   <p className="text-[11px] font-medium text-emerald-200/80">
-                    MedDisclose UP • UPFSDA Compliance Portal
+                    ReconMart • UPFSDA Compliance Portal
                   </p>
                 </div>
               </div>
@@ -1598,7 +1598,7 @@ export function PublicQrView({
                 </li>
                 <li className="pt-1 text-[11px] text-emerald-200/75">
                   <Link to="/" className="font-semibold hover:text-emerald-300">
-                    MedDisclose UP Home
+                    ReconMart Home
                   </Link>
                   {" · "}
                   <Link
@@ -1648,7 +1648,7 @@ export function PublicQrView({
             <p>
               © {new Date().getFullYear()} {store.pharmacyName} • Powered by{" "}
               <Link to="/" className="font-bold text-emerald-300 hover:underline">
-                MedDisclose UP
+                ReconMart
               </Link>
             </p>
             <p>

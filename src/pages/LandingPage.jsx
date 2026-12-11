@@ -50,7 +50,7 @@ function MedDiscloseLogo() {
       </span>
       <div className="leading-tight">
         <div className="text-sm font-extrabold tracking-tight text-slate-900 sm:text-base">
-          MedDisclose <span className="text-emerald-700">UP</span>
+          Recon<span className="text-emerald-700">Mart</span>
         </div>
         <div className="text-[10px] font-semibold text-slate-500">
           UPFSDA Compliance Portal
@@ -1068,7 +1068,7 @@ export function LandingPage() {
                 </span>
                 <div>
                   <div className="text-base font-extrabold tracking-tight text-white">
-                    MedDisclose <span className="text-emerald-300">UP</span>
+                    Recon<span className="text-emerald-300">Mart</span>
                   </div>
                   <div className="text-[11px] font-medium text-emerald-200/80">
                     UPFSDA Compliance Portal
@@ -1139,8 +1139,8 @@ export function LandingPage() {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/meddisclose-admin" className="hover:text-emerald-300">
-                    MedDisclose Platform Admin
+                  <Link to="/reconmart-admin" className="hover:text-emerald-300">
+                    ReconMart Platform Admin
                   </Link>
                 </li>
                 <li>
@@ -1171,10 +1171,10 @@ export function LandingPage() {
                 <li className="flex items-center gap-2">
                   <Mail className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
                   <a
-                    href="mailto:support@meddiscloseup.in"
+                    href="mailto:support@reconmart.in"
                     className="hover:text-emerald-300"
                   >
-                    support@meddiscloseup.in
+                    support@reconmart.in
                   </a>
                 </li>
                 <li className="flex items-center gap-2">
@@ -1198,7 +1198,7 @@ export function LandingPage() {
           {/* Bottom Legal Bar */}
           <div className="flex flex-col items-center justify-between gap-3 pt-6 text-[11px] text-emerald-200/75 sm:flex-row">
             <p>
-              © {new Date().getFullYear()} MedDisclose UP. Public Self-Disclosure
+              © {new Date().getFullYear()} ReconMart. Public Self-Disclosure
               Portal for Pharmacies &amp; Hospitals.
             </p>
             <div className="flex flex-wrap items-center gap-5 font-semibold">
@@ -1262,7 +1262,7 @@ export function LandingPage() {
                     counter QR standee?
                   </p>
                   <p className="font-bold text-slate-900">
-                    Email: support@meddiscloseup.in
+                    Email: support@reconmart.in
                   </p>
                   <p className="font-bold text-emerald-700">
                     WhatsApp Support Hours: Mon–Sat, 09:00 AM – 07:00 PM IST
@@ -1274,7 +1274,7 @@ export function LandingPage() {
                   Pharmacies and hospital stores are solely responsible for the
                   accuracy of their Drug License numbers, appointed Pharmacist
                   registration details, PTR/PTC pricing, and weekly stock
-                  updates published on MedDisclose UP.
+                  updates published on ReconMart.
                 </p>
               )}
               {infoModal === "privacy" && (

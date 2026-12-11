@@ -39,7 +39,7 @@ django.setup()
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
-email = (os.environ.get("DJANGO_SUPERUSER_EMAIL") or "admin@meddiscloseup.in").strip().lower()
+email = (os.environ.get("DJANGO_SUPERUSER_EMAIL") or "admin@reconmart.in").strip().lower()
 username = (os.environ.get("DJANGO_SUPERUSER_USERNAME") or email.split("@")[0]).strip()
 password = os.environ.get("DJANGO_SUPERUSER_PASSWORD", "").strip()
 

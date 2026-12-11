@@ -18,10 +18,11 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/admin" element={<AdminWorkspace />} />
           <Route path="/admin/standee" element={<AdminWorkspace />} />
+          <Route path="/reconmart-admin" element={<MedDiscloseAdminPage />} />
           <Route path="/meddisclose-admin" element={<MedDiscloseAdminPage />} />
           <Route
             path="/platform-admin"
-            element={<Navigate to="/meddisclose-admin" replace />}
+            element={<Navigate to="/reconmart-admin" replace />}
           />
           <Route path="/:slug/home" element={<PublicStorePage />} />
           <Route path="/:slug" element={<Navigate to="home" replace />} />

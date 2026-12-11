@@ -108,7 +108,7 @@ export function MedDiscloseAdminPage() {
       setOverview(ov);
       setPharmacies(list);
     } catch (err) {
-      const msg = err?.message || "Failed to load MedDisclose Platform Admin.";
+      const msg = err?.message || "Failed to load ReconMart Platform Admin.";
       if (
         msg.toLowerCase().includes("superuser") ||
         msg.toLowerCase().includes("staff") ||
@@ -297,7 +297,7 @@ export function MedDiscloseAdminPage() {
       setPharmacies((prev) => prev.filter((item) => item.id !== storeId));
       setSelectedDetail(null);
       setConfirmDeleteId(null);
-      setToast("Pharmacy store deleted from MedDisclose.");
+      setToast("Pharmacy store deleted from ReconMart.");
       const ov = await fetchPlatformOverview();
       setOverview(ov);
     } catch (err) {
@@ -359,7 +359,7 @@ export function MedDiscloseAdminPage() {
             className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-emerald-800"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to MedDisclose Home</span>
+            <span>Back to ReconMart Home</span>
           </Link>
 
           <div className="rounded-3xl border border-emerald-200/80 bg-white p-6 shadow-sm sm:p-8">
@@ -369,7 +369,7 @@ export function MedDiscloseAdminPage() {
               </span>
               <div>
                 <h1 className="text-lg font-extrabold text-slate-900">
-                  MedDisclose Platform Admin
+                  ReconMart Platform Admin
                 </h1>
                 <p className="text-xs text-slate-500">
                   Superuser sign-in to manage all registered stores &amp; hospitals
@@ -397,7 +397,7 @@ export function MedDiscloseAdminPage() {
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="admin@meddisclose.in or superuser"
+                  placeholder="admin@reconmart.in or superuser"
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
                 />
               </div>
@@ -430,7 +430,7 @@ export function MedDiscloseAdminPage() {
                 ) : (
                   <LogIn className="h-4 w-4 text-emerald-300" />
                 )}
-                <span>Sign In to MedDisclose Admin</span>
+                <span>Sign In to ReconMart Admin</span>
               </button>
             </form>
 
@@ -462,7 +462,7 @@ export function MedDiscloseAdminPage() {
             <span className="font-bold text-slate-900">
               {user?.email || user?.username}
             </span>
-            . This portal is restricted to MedDisclose staff / superuser
+            . This portal is restricted to ReconMart staff / superuser
             accounts.
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
@@ -498,7 +498,7 @@ export function MedDiscloseAdminPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm font-extrabold tracking-tight text-white sm:text-base">
-                  MedDisclose UP — Platform Admin Panel
+                  ReconMart — Platform Admin Panel
                 </h1>
                 {overview?.isDemoFallback && (
                   <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-400/40">

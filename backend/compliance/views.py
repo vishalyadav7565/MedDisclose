@@ -156,7 +156,7 @@ def _send_pharmacy_portal_email(pharmacy: Pharmacy, recipient_email: str = "") -
     login_url = f"{frontend_base}/login"
     standee_url = f"{frontend_base}/admin/standee"
 
-    subject = f"MedDisclose UP — {pharmacy.name} Portal, QR Code & Backpanel Link"
+    subject = f"ReconMart — {pharmacy.name} Portal, QR Code & Backpanel Link"
     hospital_line = (
         f"- Hospital Name: {pharmacy.hospital_name}\n"
         if pharmacy.hospital_name
@@ -179,7 +179,7 @@ def _send_pharmacy_portal_email(pharmacy: Pharmacy, recipient_email: str = "") -
     )
     text_body = (
         f"Namaste {pharmacy.license_holder_name},\n\n"
-        f"Your pharmacy '{pharmacy.name}' is now live on MedDisclose UP (UPFSDA Order 01/10/2026).\n\n"
+        f"Your pharmacy '{pharmacy.name}' is now live on ReconMart (UPFSDA Order 01/10/2026).\n\n"
         f"1. Owner Backpanel Link (Update Profile, Upload Weekly Stock & Print QR):\n"
         f"   {backpanel_url}\n"
         f"   Login Page: {login_url}\n\n"
@@ -197,7 +197,7 @@ def _send_pharmacy_portal_email(pharmacy: Pharmacy, recipient_email: str = "") -
     )
     html_body = (
         f"<div style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#0f172a'>"
-        f"<h2 style='color:#047857'>Welcome to MedDisclose UP — {pharmacy.name}</h2>"
+        f"<h2 style='color:#047857'>Welcome to ReconMart — {pharmacy.name}</h2>"
         f"<p>Your UPFSDA Public Self-Disclosure Portal and Counter QR Code are active.</p>"
         f"<div style='background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:16px;margin:16px 0'>"
         f"<p style='margin:0 0 8px'><strong>Owner Backpanel Link:</strong> <a href='{backpanel_url}'>{backpanel_url}</a></p>"
@@ -769,13 +769,13 @@ class AdminMedicineSampleTemplateView(APIView):
                 content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
             response["Content-Disposition"] = (
-                'attachment; filename="meddisclose_stock_template.xlsx"'
+                'attachment; filename="reconmart_stock_template.xlsx"'
             )
             return response
 
         response = HttpResponse(content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = (
-            'attachment; filename="meddisclose_stock_template.csv"'
+            'attachment; filename="reconmart_stock_template.csv"'
         )
         writer = csv.writer(response)
         writer.writerow(self.HEADERS)
