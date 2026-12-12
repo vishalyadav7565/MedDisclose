@@ -281,6 +281,7 @@ class PublicPharmacyDirectoryView(generics.ListAPIView):
 
 
 def _blocked_store_response(pharmacy: Pharmacy) -> Response:
+    settings_obj = PlatformSettings.get_solo()
     return Response(
         {
             "detail": (
@@ -293,6 +294,9 @@ def _blocked_store_response(pharmacy: Pharmacy) -> Response:
             "slug": pharmacy.slug,
             "block_reason": pharmacy.block_reason or "",
             "blocked_at": pharmacy.blocked_at,
+            "support_email": settings_obj.support_email or "support@reconmart.in",
+            "support_phone": settings_obj.support_phone or "",
+            "support_whatsapp": settings_obj.support_whatsapp or "",
         },
         status=status.HTTP_403_FORBIDDEN,
     )

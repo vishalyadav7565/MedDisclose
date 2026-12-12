@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, Loader2, ShieldBan } from "lucide-react";
+import { BlockedSupportBox } from "../components/BlockedSupportBox";
 import { PublicQrView } from "../components/PublicQrView";
 import {
   fetchPublicStoreBySlug,
@@ -37,6 +38,9 @@ export function PublicStorePage() {
             storeName: err?.data?.store_name || "",
             slug: err?.data?.slug || slug,
             reason: err?.data?.block_reason || "",
+            supportEmail: err?.data?.support_email || "",
+            supportPhone: err?.data?.support_phone || "",
+            supportWhatsapp: err?.data?.support_whatsapp || "",
             detail:
               err?.data?.detail ||
               err?.message ||
@@ -99,9 +103,20 @@ export function PublicStorePage() {
               Reason: {blockedInfo.reason}
             </div>
           )}
+
+          <div className="mt-4">
+            <BlockedSupportBox
+              storeName={blockedInfo.storeName}
+              slug={blockedInfo.slug}
+              supportEmail={blockedInfo.supportEmail}
+              supportPhone={blockedInfo.supportPhone}
+              supportWhatsapp={blockedInfo.supportWhatsapp}
+            />
+          </div>
+
           <Link
             to="/"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Back to ReconMart Home</span>

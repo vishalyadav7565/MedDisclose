@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2, LogIn, Shield } from "lucide-react";
+import { BlockedSupportBox } from "../components/BlockedSupportBox";
 import { useAuth } from "../context/AuthContext";
 
 export function LoginPage() {
@@ -79,8 +80,17 @@ export function LoginPage() {
           )}
 
           {error && (
-            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-800">
-              {error}
+            <div className="mt-4 space-y-3">
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-800">
+                {error}
+              </div>
+              {error.toLowerCase().includes("blocked") && (
+                <BlockedSupportBox
+                  compact
+                  title="Store Blocked — Contact Support Team"
+                  description="If your pharmacy store QR or login has been blocked, reach out to ReconMart Support to reactivate your account."
+                />
+              )}
             </div>
           )}
 

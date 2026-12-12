@@ -762,6 +762,9 @@ class PlatformPricingSerializer(serializers.ModelSerializer):
             "managed_plan_name",
             "managed_annual_price",
             "managed_description",
+            "support_email",
+            "support_phone",
+            "support_whatsapp",
             "updated_at",
         ]
         read_only_fields = ["updated_at"]

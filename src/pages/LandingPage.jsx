@@ -20,6 +20,7 @@ import {
   Megaphone,
   MessageCircle,
   PenLine,
+  Phone,
   Pill,
   Play,
   Plus,
@@ -1205,12 +1206,23 @@ export function LandingPage() {
                 <li className="flex items-center gap-2">
                   <Mail className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
                   <a
-                    href="mailto:support@reconmart.in"
+                    href={`mailto:${pricing.support_email || "support@reconmart.in"}`}
                     className="hover:text-emerald-300"
                   >
-                    support@reconmart.in
+                    {pricing.support_email || "support@reconmart.in"}
                   </a>
                 </li>
+                {pricing.support_phone && (
+                  <li className="flex items-center gap-2">
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                    <a
+                      href={`tel:${pricing.support_phone.replace(/\s+/g, "")}`}
+                      className="hover:text-emerald-300"
+                    >
+                      {pricing.support_phone}
+                    </a>
+                  </li>
+                )}
                 <li className="flex items-center gap-2">
                   <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
                   <button
@@ -1296,8 +1308,13 @@ export function LandingPage() {
                     counter QR standee?
                   </p>
                   <p className="font-bold text-slate-900">
-                    Email: support@reconmart.in
+                    Email: {pricing.support_email || "support@reconmart.in"}
                   </p>
+                  {pricing.support_phone && (
+                    <p className="font-bold text-slate-900">
+                      Phone: {pricing.support_phone}
+                    </p>
+                  )}
                   <p className="font-bold text-emerald-700">
                     WhatsApp Support Hours: Mon–Sat, 09:00 AM – 07:00 PM IST
                   </p>

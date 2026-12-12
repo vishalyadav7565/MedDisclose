@@ -435,6 +435,20 @@ class PlatformSettings(models.Model):
         max_length=255,
         default="Automated stock updates plus dedicated weekly updates handled by ReconMart team.",
     )
+    support_email = models.EmailField(
+        blank=True,
+        default="support@reconmart.in",
+    )
+    support_phone = models.CharField(
+        max_length=30,
+        blank=True,
+        default="",
+    )
+    support_whatsapp = models.CharField(
+        max_length=30,
+        blank=True,
+        default="",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

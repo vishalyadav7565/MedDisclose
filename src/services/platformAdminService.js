@@ -10,6 +10,9 @@ export const DEFAULT_PLATFORM_PRICING = {
   managed_annual_price: 9999,
   managed_description:
     "Automated stock updates plus dedicated weekly updates handled by ReconMart team.",
+  support_email: "support@reconmart.in",
+  support_phone: "",
+  support_whatsapp: "",
 };
 
 export const DEFAULT_POPUP_CONFIG = {

@@ -291,6 +291,9 @@ export function MedDiscloseAdminPage() {
         managed_plan_name: pricingDraft.managed_plan_name.trim(),
         managed_annual_price: Number(pricingDraft.managed_annual_price),
         managed_description: pricingDraft.managed_description.trim(),
+        support_email: (pricingDraft.support_email || "").trim(),
+        support_phone: (pricingDraft.support_phone || "").trim(),
+        support_whatsapp: (pricingDraft.support_whatsapp || "").trim(),
       });
       setPricingDraft({ ...DEFAULT_PLATFORM_PRICING, ...updated });
       setOverview((prev) => (prev ? { ...prev, pricing: updated } : prev));
@@ -1477,6 +1480,70 @@ export function MedDiscloseAdminPage() {
                 </div>
               </div>
 
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3 text-xs">
+                <div>
+                  <h3 className="font-extrabold text-slate-900">
+                    Support Team Contact Details (Shown When Store QR is Blocked)
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Visitors scanning a blocked QR or blocked store owners see Email, Call &amp; WhatsApp support buttons using these details.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Support Email
+                    </label>
+                    <input
+                      type="email"
+                      value={pricingDraft.support_email ?? "support@reconmart.in"}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          support_email: e.target.value,
+                        })
+                      }
+                      placeholder="support@reconmart.in"
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Support Phone (Call Button)
+                    </label>
+                    <input
+                      type="text"
+                      value={pricingDraft.support_phone ?? ""}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          support_phone: e.target.value,
+                        })
+                      }
+                      placeholder="+91 9919855322"
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      WhatsApp Support Number
+                    </label>
+                    <input
+                      type="text"
+                      value={pricingDraft.support_whatsapp ?? ""}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          support_whatsapp: e.target.value,
+                        })
+                      }
+                      placeholder="919919855322"
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="flex justify-end">
                 <button
                   type="submit"
@@ -1488,7 +1555,7 @@ export function MedDiscloseAdminPage() {
                   ) : (
                     <Save className="h-4 w-4" />
                   )}
-                  <span>Save Annual Pricing</span>
+                  <span>Save Annual Pricing &amp; Support</span>
                 </button>
               </div>
             </form>

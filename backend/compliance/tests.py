@@ -606,12 +606,26 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(patch_resp.data["block_reason"], "Weekly update overdue")
         self.assertIsNotNone(patch_resp.data["blocked_at"])
 
-        # Public QR endpoints must return 403 STORE_BLOCKED
+        # Configure support team details in platform settings so blocked QR returns them
+        self.client.patch(
+            "/api/platform/pricing/",
+            {
+                "support_email": "help@reconmart.in",
+                "support_phone": "+919919855322",
+                "support_whatsapp": "919919855322",
+            },
+            format="json",
+        )
+
+        # Public QR endpoints must return 403 STORE_BLOCKED with support contact
         blocked_store_resp = self.client.get("/api/public/store/BHAGWATIMEDICALSTORE/")
         self.assertEqual(blocked_store_resp.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(blocked_store_resp.data["code"], "STORE_BLOCKED")
         self.assertTrue(blocked_store_resp.data["blocked"])
         self.assertEqual(blocked_store_resp.data["block_reason"], "Weekly update overdue")
+        self.assertEqual(blocked_store_resp.data["support_email"], "help@reconmart.in")
+        self.assertEqual(blocked_store_resp.data["support_phone"], "+919919855322")
+        self.assertEqual(blocked_store_resp.data["support_whatsapp"], "919919855322")
 
         blocked_meds_resp = self.client.get(
             "/api/public/store/BHAGWATIMEDICALSTORE/medicines/"

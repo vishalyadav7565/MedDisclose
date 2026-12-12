@@ -41,6 +41,7 @@ import {
 } from "../services/pharmacyService";
 import { PharmacyAdminPanel } from "../components/PharmacyAdminPanel";
 import { CounterQrPoster } from "../components/CounterQrPoster";
+import { BlockedSupportBox } from "../components/BlockedSupportBox";
 import { StoreLogo } from "../components/StoreLogo";
 
 const PENDING_STORE_STORAGE_KEY = "upfsda_pending_store_onboarding";
@@ -593,9 +594,22 @@ export function AdminWorkspace() {
             <p className="text-xs font-bold">Loading your pharmacy portal...</p>
           </div>
         ) : storeError ? (
-          <div className="mx-auto mt-8 max-w-lg rounded-2xl border border-rose-200 bg-white p-6 text-center text-xs text-rose-800">
-            <p className="font-extrabold">Error Loading Store</p>
-            <p className="mt-1">{storeError}</p>
+          <div className="mx-auto mt-8 max-w-lg space-y-4 rounded-3xl border border-rose-200 bg-white p-6 text-center text-xs text-rose-800 shadow-sm">
+            <div>
+              <p className="text-sm font-extrabold">
+                {storeError.toLowerCase().includes("blocked")
+                  ? "Store Blocked — QR Code Disabled"
+                  : "Error Loading Store"}
+              </p>
+              <p className="mt-1.5 leading-relaxed">{storeError}</p>
+            </div>
+            {storeError.toLowerCase().includes("blocked") && (
+              <BlockedSupportBox
+                compact
+                title="Contact ReconMart Support Team"
+                description="Your pharmacy store is currently blocked by platform administration. Reach out to support to reactivate your QR portal."
+              />
+            )}
           </div>
         ) : !store ? (
           <CompleteStoreOnboarding
