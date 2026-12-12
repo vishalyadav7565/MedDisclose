@@ -30,8 +30,8 @@ class Pharmacy(models.Model):
 
     class PlanType(models.TextChoices):
         TRIAL = "TRIAL", "Free Trial"
-        RETAIL_ANNUAL = "RETAIL_ANNUAL", "Retail ₹1,499/yr"
-        HOSPITAL_ANNUAL = "HOSPITAL_ANNUAL", "Hospital ₹2,999/yr"
+        RETAIL_ANNUAL = "RETAIL_ANNUAL", "Self-Update Stock ₹4,999/yr"
+        HOSPITAL_ANNUAL = "HOSPITAL_ANNUAL", "Auto & ReconMart Managed ₹9,999/yr"
 
     owner = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -405,4 +405,40 @@ class StoredMedia(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.size} bytes)"
+
+
+class PlatformSettings(models.Model):
+    """Singleton platform pricing configuration editable by ReconMart Platform Admins."""
+
+    self_update_plan_name = models.CharField(
+        max_length=120,
+        default="Pharmacist Self-Update Plan",
+    )
+    self_update_annual_price = models.PositiveIntegerField(default=4999)
+    self_update_description = models.CharField(
+        max_length=255,
+        default="Pharmacist or store owner updates weekly stock & PTR/PTC prices themselves.",
+    )
+    managed_plan_name = models.CharField(
+        max_length=120,
+        default="Automatic & ReconMart Managed Plan",
+    )
+    managed_annual_price = models.PositiveIntegerField(default=9999)
+    managed_description = models.CharField(
+        max_length=255,
+        default="Automated stock updates plus dedicated weekly updates handled by ReconMart team.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Platform Pricing Settings"
+        verbose_name_plural = "Platform Pricing Settings"
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self) -> str:
+        return f"Pricing (Self ₹{self.self_update_annual_price} / Managed ₹{self.managed_annual_price})"
 

@@ -597,3 +597,25 @@ class MedDiscloseBackendTests(APITestCase):
         del_resp = self.client.delete(f"/api/platform/pharmacies/{bhagwati_id}/")
         self.assertEqual(del_resp.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Pharmacy.objects.filter(pk=bhagwati_id).exists())
+
+        # Platform pricing GET & PATCH + public pricing check
+        pub_pricing = self.client.get("/api/public/pricing/")
+        self.assertEqual(pub_pricing.status_code, status.HTTP_200_OK)
+        self.assertEqual(pub_pricing.data["self_update_annual_price"], 4999)
+        self.assertEqual(pub_pricing.data["managed_annual_price"], 9999)
+
+        patch_pricing = self.client.patch(
+            "/api/platform/pricing/",
+            {
+                "self_update_annual_price": 5499,
+                "managed_annual_price": 10999,
+            },
+            format="json",
+        )
+        self.assertEqual(patch_pricing.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_pricing.data["self_update_annual_price"], 5499)
+        self.assertEqual(patch_pricing.data["managed_annual_price"], 10999)
+
+        pub_pricing_after = self.client.get("/api/public/pricing/")
+        self.assertEqual(pub_pricing_after.data["self_update_annual_price"], 5499)
+        self.assertEqual(pub_pricing_after.data["managed_annual_price"], 10999)

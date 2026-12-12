@@ -38,6 +38,10 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { StoreLogo } from "../components/StoreLogo";
 import { fetchPublicStoreDirectory } from "../services/pharmacyService";
+import {
+  DEFAULT_PLATFORM_PRICING,
+  fetchPublicPricing,
+} from "../services/platformAdminService";
 
 function MedDiscloseLogo() {
   return (
@@ -56,6 +60,7 @@ export function LandingPage() {
   const [directoryQuery, setDirectoryQuery] = useState("");
   const [stores, setStores] = useState([]);
   const [loadingDirectory, setLoadingDirectory] = useState(true);
+  const [pricing, setPricing] = useState(DEFAULT_PLATFORM_PRICING);
   const [infoModal, setInfoModal] = useState(null); // "terms" | "privacy" | "order" | "support" | null
 
   useEffect(() => {
@@ -70,6 +75,9 @@ export function LandingPage() {
       .finally(() => {
         if (active) setLoadingDirectory(false);
       });
+    fetchPublicPricing().then((cfg) => {
+      if (active && cfg) setPricing(cfg);
+    });
     return () => {
       active = false;
     };
@@ -878,41 +886,44 @@ export function LandingPage() {
               Simple Annual Pricing
             </p>
             <h2 className="mt-1 text-xl font-extrabold text-slate-900 sm:text-2xl">
-              Transparent Plans for Retail &amp; Hospital Pharmacies
+              Transparent Annual Plans for Self-Updated &amp; Managed Stock
             </h2>
           </div>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {/* Retail Pharmacy Plan */}
+            {/* Self-Update Stock Plan */}
             <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
-                  Retail Pharmacy Plan
+                  {pricing.self_update_plan_name}
                 </p>
                 <div className="mt-3 flex items-baseline gap-1">
                   <span className="text-3xl font-extrabold text-slate-950">
-                    ₹1,499
+                    ₹
+                    {new Intl.NumberFormat("en-IN").format(
+                      Number(pricing.self_update_annual_price ?? 4999)
+                    )}
                   </span>
                   <span className="text-sm font-semibold text-slate-500">
                     / Year
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-600">
-                  Ideal for standalone retail medical stores &amp; chemists.
+                  {pricing.self_update_description}
                 </p>
 
                 <ul className="mt-6 space-y-3 text-sm font-medium text-slate-700">
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>Public Compliance Website</span>
+                    <span>Public Compliance Website &amp; QR Code</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>Pharmacist Photo &amp; License</span>
+                    <span>Pharmacist Photo, License &amp; Store Logos</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>Weekly Stock Updates</span>
+                    <span>Self-Service Weekly Stock &amp; CSV/Excel Upload</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -922,7 +933,7 @@ export function LandingPage() {
               </div>
 
               <Link
-                to="/register?plan=retail"
+                to="/register?plan=self"
                 className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-700 bg-emerald-50 px-5 py-3 text-sm font-extrabold text-emerald-900 transition-colors hover:bg-emerald-700 hover:text-white"
               >
                 <span>Get Started</span>
@@ -930,50 +941,53 @@ export function LandingPage() {
               </Link>
             </div>
 
-            {/* Hospital / In-Patient Plan */}
+            {/* Auto-Sync & ReconMart Managed Plan */}
             <div className="relative flex flex-col justify-between rounded-3xl border-2 border-emerald-700 bg-white p-6 shadow-md sm:p-8">
               <span className="absolute -top-3 right-6 rounded-full bg-emerald-700 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white">
-                Most Popular for Hospitals
+                Auto &amp; Managed Updates
               </span>
 
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
-                  Hospital / In-Patient Plan
+                  {pricing.managed_plan_name}
                 </p>
                 <div className="mt-3 flex items-baseline gap-1">
                   <span className="text-3xl font-extrabold text-slate-950">
-                    ₹2,999
+                    ₹
+                    {new Intl.NumberFormat("en-IN").format(
+                      Number(pricing.managed_annual_price ?? 9999)
+                    )}
                   </span>
                   <span className="text-sm font-semibold text-slate-500">
                     / Year
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-600">
-                  Built for nursing homes, multispeciality &amp; IPD pharmacies.
+                  {pricing.managed_description}
                 </p>
 
                 <ul className="mt-6 space-y-3 text-sm font-medium text-slate-700">
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>Everything in Retail +</span>
+                    <span>Everything in Self-Update Plan +</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>Unlimited PTR/PTC Catalog</span>
+                    <span>Automatic Stock &amp; Price Sync Support</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>Marg/Busy Excel Bulk Import</span>
+                    <span>Dedicated Stock Updates Managed by Our Team</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>WhatsApp Weekly Reminders</span>
+                    <span>Priority WhatsApp &amp; Compliance Support</span>
                   </li>
                 </ul>
               </div>
 
               <Link
-                to="/register?plan=hospital"
+                to="/register?plan=managed"
                 className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-extrabold text-white shadow-xs transition-colors hover:bg-emerald-800"
               >
                 <span>Get Started</span>

@@ -1,6 +1,50 @@
 import { djangoFetch, isDjangoApiConfigured } from "../lib/djangoApi";
 import { INITIAL_STORES } from "../data/sampleData";
 
+export const DEFAULT_PLATFORM_PRICING = {
+  self_update_plan_name: "Pharmacist Self-Update Plan",
+  self_update_annual_price: 4999,
+  self_update_description:
+    "Pharmacist or store owner updates weekly stock & PTR/PTC prices themselves.",
+  managed_plan_name: "Automatic & ReconMart Managed Plan",
+  managed_annual_price: 9999,
+  managed_description:
+    "Automated stock updates plus dedicated weekly updates handled by ReconMart team.",
+};
+
+export async function fetchPublicPricing() {
+  if (!isDjangoApiConfigured) {
+    return DEFAULT_PLATFORM_PRICING;
+  }
+  try {
+    const data = await djangoFetch("/api/public/pricing/");
+    return {
+      ...DEFAULT_PLATFORM_PRICING,
+      ...(data || {}),
+    };
+  } catch {
+    return DEFAULT_PLATFORM_PRICING;
+  }
+}
+
+export async function fetchPlatformPricing() {
+  if (!isDjangoApiConfigured) {
+    return DEFAULT_PLATFORM_PRICING;
+  }
+  return djangoFetch("/api/platform/pricing/", { auth: true });
+}
+
+export async function updatePlatformPricing(patch) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to update platform pricing.");
+  }
+  return djangoFetch("/api/platform/pricing/", {
+    method: "PATCH",
+    auth: true,
+    body: patch,
+  });
+}
+
 export async function fetchPlatformOverview() {
   if (!isDjangoApiConfigured) {
     const totalMedicines = INITIAL_STORES.reduce(
@@ -33,6 +77,7 @@ export async function fetchPlatformOverview() {
         RETAIL_ANNUAL: 1,
         HOSPITAL_ANNUAL: 1,
       },
+      pricing: DEFAULT_PLATFORM_PRICING,
       recent_logs: [],
       isDemoFallback: true,
     };

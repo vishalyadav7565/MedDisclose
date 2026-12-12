@@ -9,6 +9,7 @@ import {
   ClipboardList,
   ExternalLink,
   FileCheck2,
+  IndianRupee,
   Loader2,
   Lock,
   LogIn,
@@ -32,6 +33,7 @@ import { PharmacistAvatar } from "../components/PharmacistAvatar";
 import { StoreLogo } from "../components/StoreLogo";
 import { formatTimestampIST, isImageUrl } from "../data/sampleData";
 import {
+  DEFAULT_PLATFORM_PRICING,
   deletePlatformPharmacy,
   fetchPlatformOverview,
   fetchPlatformPharmacies,
@@ -39,13 +41,12 @@ import {
   regeneratePlatformPharmacyQr,
   sendPlatformPharmacyEmail,
   updatePlatformPharmacy,
+  updatePlatformPricing,
 } from "../services/platformAdminService";
 
-const PLAN_LABELS = {
-  TRIAL: "Free Trial",
-  RETAIL_ANNUAL: "Retail ₹1,499/yr",
-  HOSPITAL_ANNUAL: "Hospital ₹2,999/yr",
-};
+function formatInrNum(val) {
+  return new Intl.NumberFormat("en-IN").format(Number(val ?? 0));
+}
 
 function formatDateTime(val) {
   if (!val) return "Never";
@@ -90,6 +91,23 @@ export function MedDiscloseAdminPage() {
   const [modalActionBusy, setModalActionBusy] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
+  // Platform Annual Pricing editor state
+  const [pricingDraft, setPricingDraft] = useState(DEFAULT_PLATFORM_PRICING);
+  const [savingPricing, setSavingPricing] = useState(false);
+
+  const planLabels = useMemo(
+    () => ({
+      TRIAL: "Free Trial",
+      RETAIL_ANNUAL: `Self-Update ₹${formatInrNum(
+        pricingDraft.self_update_annual_price ?? 4999
+      )}/yr`,
+      HOSPITAL_ANNUAL: `Auto / Managed ₹${formatInrNum(
+        pricingDraft.managed_annual_price ?? 9999
+      )}/yr`,
+    }),
+    [pricingDraft.self_update_annual_price, pricingDraft.managed_annual_price]
+  );
+
   const loadPlatformData = useCallback(async () => {
     setLoadingData(true);
     setPageError("");
@@ -106,6 +124,9 @@ export function MedDiscloseAdminPage() {
         }),
       ]);
       setOverview(ov);
+      if (ov?.pricing) {
+        setPricingDraft({ ...DEFAULT_PLATFORM_PRICING, ...ov.pricing });
+      }
       setPharmacies(list);
     } catch (err) {
       const msg = err?.message || "Failed to load ReconMart Platform Admin.";
@@ -188,13 +209,41 @@ export function MedDiscloseAdminPage() {
       setPharmacies((prev) =>
         prev.map((item) => (item.id === store.id ? updated : item))
       );
-      setToast(`Updated ${updated.name} plan to ${PLAN_LABELS[nextPlan] || nextPlan}.`);
+      setToast(`Updated ${updated.name} plan to ${planLabels[nextPlan] || nextPlan}.`);
       const ov = await fetchPlatformOverview();
       setOverview(ov);
     } catch (err) {
       setPageError(err?.message || "Could not update subscription plan.");
     } finally {
       setBusyStoreId(null);
+    }
+  };
+
+  const handleSavePricing = async (e) => {
+    e.preventDefault();
+    setSavingPricing(true);
+    setPageError("");
+    setToast("");
+    try {
+      const updated = await updatePlatformPricing({
+        self_update_plan_name: pricingDraft.self_update_plan_name.trim(),
+        self_update_annual_price: Number(pricingDraft.self_update_annual_price),
+        self_update_description: pricingDraft.self_update_description.trim(),
+        managed_plan_name: pricingDraft.managed_plan_name.trim(),
+        managed_annual_price: Number(pricingDraft.managed_annual_price),
+        managed_description: pricingDraft.managed_description.trim(),
+      });
+      setPricingDraft({ ...DEFAULT_PLATFORM_PRICING, ...updated });
+      setOverview((prev) => (prev ? { ...prev, pricing: updated } : prev));
+      setToast(
+        `Annual pricing updated: Self-Update ₹${formatInrNum(
+          updated.self_update_annual_price
+        )}/yr • Managed ₹${formatInrNum(updated.managed_annual_price)}/yr.`
+      );
+    } catch (err) {
+      setPageError(err?.message || "Could not save annual pricing.");
+    } finally {
+      setSavingPricing(false);
     }
   };
 
@@ -654,10 +703,12 @@ export function MedDiscloseAdminPage() {
                   Trial: {overview.plan_breakdown?.TRIAL ?? 0}
                 </span>
                 <span className="rounded-full bg-teal-50 px-2 py-0.5 text-teal-800">
-                  Retail Yr: {overview.plan_breakdown?.RETAIL_ANNUAL ?? 0}
+                  Self ₹{formatInrNum(pricingDraft.self_update_annual_price ?? 4999)}:{" "}
+                  {overview.plan_breakdown?.RETAIL_ANNUAL ?? 0}
                 </span>
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">
-                  Hospital Yr: {overview.plan_breakdown?.HOSPITAL_ANNUAL ?? 0}
+                  Managed ₹{formatInrNum(pricingDraft.managed_annual_price ?? 9999)}:{" "}
+                  {overview.plan_breakdown?.HOSPITAL_ANNUAL ?? 0}
                 </span>
               </div>
             </div>
@@ -715,6 +766,19 @@ export function MedDiscloseAdminPage() {
                 {overdueStores.length} overdue
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("pricing")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "pricing"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <IndianRupee className="h-4 w-4" />
+            <span>Annual Pricing (₹{formatInrNum(pricingDraft.self_update_annual_price)} / ₹{formatInrNum(pricingDraft.managed_annual_price)})</span>
           </button>
         </div>
 
@@ -774,9 +838,9 @@ export function MedDiscloseAdminPage() {
                     className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 font-bold text-slate-700 focus:border-emerald-600 focus:outline-none"
                   >
                     <option value="all">All Plans</option>
-                    <option value="TRIAL">Free Trial</option>
-                    <option value="RETAIL_ANNUAL">Retail Annual</option>
-                    <option value="HOSPITAL_ANNUAL">Hospital Annual</option>
+                    <option value="TRIAL">{planLabels.TRIAL}</option>
+                    <option value="RETAIL_ANNUAL">{planLabels.RETAIL_ANNUAL}</option>
+                    <option value="HOSPITAL_ANNUAL">{planLabels.HOSPITAL_ANNUAL}</option>
                   </select>
 
                   <select
@@ -933,9 +997,9 @@ export function MedDiscloseAdminPage() {
                               onChange={(e) => handlePlanChange(store, e.target.value)}
                               className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-bold text-slate-800 focus:border-emerald-600 focus:outline-none disabled:opacity-60"
                             >
-                              <option value="TRIAL">Free Trial</option>
-                              <option value="RETAIL_ANNUAL">Retail ₹1,499/yr</option>
-                              <option value="HOSPITAL_ANNUAL">Hospital ₹2,999/yr</option>
+                              <option value="TRIAL">{planLabels.TRIAL}</option>
+                              <option value="RETAIL_ANNUAL">{planLabels.RETAIL_ANNUAL}</option>
+                              <option value="HOSPITAL_ANNUAL">{planLabels.HOSPITAL_ANNUAL}</option>
                             </select>
                           </td>
 
@@ -1088,6 +1152,184 @@ export function MedDiscloseAdminPage() {
               )}
             </section>
           </div>
+        )}
+
+        {/* TAB 3: ADJUST ANNUAL PRICING */}
+        {activeTab === "pricing" && (
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+            <div className="flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  Adjust Annual Subscription Pricing
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Changes saved here immediately update the Landing Page pricing cards and Pharmacy Registration plan options.
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-200">
+                <IndianRupee className="h-3.5 w-3.5" />
+                <span>
+                  Live: ₹{formatInrNum(pricingDraft.self_update_annual_price)} / ₹
+                  {formatInrNum(pricingDraft.managed_annual_price)}
+                </span>
+              </div>
+            </div>
+
+            <form onSubmit={handleSavePricing} className="mt-5 space-y-5 text-xs">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                {/* Plan 1: Self-Update Stock */}
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
+                      Plan 1 • Pharmacist Self-Update (RETAIL_ANNUAL)
+                    </span>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 font-mono font-extrabold text-slate-900 ring-1 ring-slate-200">
+                      ₹{formatInrNum(pricingDraft.self_update_annual_price)}/yr
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Plan Title *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={pricingDraft.self_update_plan_name}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          self_update_plan_name: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Annual Price (₹ INR) *
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      value={pricingDraft.self_update_annual_price}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          self_update_annual_price: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm font-extrabold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Short Description *
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={pricingDraft.self_update_description}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          self_update_description: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Plan 2: Auto & ReconMart Managed */}
+                <div className="space-y-3 rounded-2xl border-2 border-emerald-600/40 bg-emerald-50/40 p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-900">
+                      Plan 2 • Auto &amp; Managed (HOSPITAL_ANNUAL)
+                    </span>
+                    <span className="rounded-full bg-emerald-700 px-2.5 py-0.5 font-mono font-extrabold text-white">
+                      ₹{formatInrNum(pricingDraft.managed_annual_price)}/yr
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Plan Title *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={pricingDraft.managed_plan_name}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          managed_plan_name: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Annual Price (₹ INR) *
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      value={pricingDraft.managed_annual_price}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          managed_annual_price: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm font-extrabold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Short Description *
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={pricingDraft.managed_description}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          managed_description: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingPricing}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {savingPricing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  <span>Save Annual Pricing</span>
+                </button>
+              </div>
+            </form>
+          </section>
         )}
       </main>
 
@@ -1329,9 +1571,9 @@ export function MedDiscloseAdminPage() {
                       }
                       className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
                     >
-                      <option value="TRIAL">Free Trial</option>
-                      <option value="RETAIL_ANNUAL">Retail ₹1,499/yr</option>
-                      <option value="HOSPITAL_ANNUAL">Hospital ₹2,999/yr</option>
+                      <option value="TRIAL">{planLabels.TRIAL}</option>
+                      <option value="RETAIL_ANNUAL">{planLabels.RETAIL_ANNUAL}</option>
+                      <option value="HOSPITAL_ANNUAL">{planLabels.HOSPITAL_ANNUAL}</option>
                     </select>
                   </div>
                   <div>

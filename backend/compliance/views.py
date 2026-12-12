@@ -21,7 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import MedicineStock, Pharmacy, StockUpdateLog
+from .models import MedicineStock, Pharmacy, PlatformSettings, StockUpdateLog
 from .permissions import IsPharmacyOwner, IsPlatformAdmin
 from .serializers import (
     AdminPharmacyProfileSerializer,
@@ -30,6 +30,7 @@ from .serializers import (
     PharmacyDirectorySerializer,
     PharmacyPublicDetailSerializer,
     PlatformPharmacySerializer,
+    PlatformPricingSerializer,
     PlatformStockLogSerializer,
     RegisterPharmacySerializer,
     StockUpdateLogSerializer,
@@ -888,6 +889,7 @@ class PlatformOverviewView(APIView):
         recent_logs = StockUpdateLog.objects.select_related("pharmacy").order_by(
             "-created_at"
         )[:25]
+        pricing = PlatformSettings.get_solo()
 
         return Response(
             {
@@ -902,6 +904,7 @@ class PlatformOverviewView(APIView):
                 "in_stock_medicines": in_stock_medicines,
                 "out_of_stock_medicines": out_of_stock_medicines,
                 "plan_breakdown": plan_breakdown,
+                "pricing": PlatformPricingSerializer(pricing).data,
                 "recent_logs": PlatformStockLogSerializer(recent_logs, many=True).data,
             }
         )
@@ -1085,3 +1088,34 @@ class PlatformPharmacySendEmailView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class PublicPricingView(APIView):
+    """GET /api/public/pricing/ — Public annual plan pricing configured by ReconMart Admin."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        settings_obj = PlatformSettings.get_solo()
+        return Response(PlatformPricingSerializer(settings_obj).data)
+
+
+class PlatformPricingAdminView(APIView):
+    """GET / PATCH /api/platform/pricing/ — Adjust annual plan pricing from ReconMart Admin."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def get(self, request):
+        settings_obj = PlatformSettings.get_solo()
+        return Response(PlatformPricingSerializer(settings_obj).data)
+
+    def patch(self, request):
+        settings_obj = PlatformSettings.get_solo()
+        serializer = PlatformPricingSerializer(
+            settings_obj,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)

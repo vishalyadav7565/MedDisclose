@@ -21,6 +21,10 @@ import {
   registerPharmacyWithDjango,
 } from "../services/pharmacyService";
 import { lookupIndianPincode } from "../services/pincodeService";
+import {
+  DEFAULT_PLATFORM_PRICING,
+  fetchPublicPricing,
+} from "../services/platformAdminService";
 
 const PENDING_STORE_STORAGE_KEY = "upfsda_pending_store_onboarding";
 
@@ -51,9 +55,9 @@ export function RegisterPage() {
   );
   const [hospitalName, setHospitalName] = useState("");
   const [planType, setPlanType] = useState(
-    selectedPlan === "hospital"
+    selectedPlan === "hospital" || selectedPlan === "managed"
       ? "HOSPITAL_ANNUAL"
-      : selectedPlan === "retail"
+      : selectedPlan === "retail" || selectedPlan === "self"
       ? "RETAIL_ANNUAL"
       : "TRIAL"
   );
@@ -90,6 +94,17 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [emailConfirmSent, setEmailConfirmSent] = useState(false);
+  const [pricing, setPricing] = useState(DEFAULT_PLATFORM_PRICING);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicPricing().then((cfg) => {
+      if (active && cfg) setPricing(cfg);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!licenseDocumentFile || !licenseDocumentFile.type?.startsWith("image/")) {
@@ -563,9 +578,19 @@ export function RegisterPage() {
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
                   >
                     <option value="TRIAL">Free Trial</option>
-                    <option value="RETAIL_ANNUAL">Retail ₹1,499/yr</option>
+                    <option value="RETAIL_ANNUAL">
+                      Self-Update Stock ₹
+                      {new Intl.NumberFormat("en-IN").format(
+                        Number(pricing.self_update_annual_price ?? 4999)
+                      )}
+                      /yr
+                    </option>
                     <option value="HOSPITAL_ANNUAL">
-                      Hospital ₹2,999/yr
+                      Auto &amp; Managed ₹
+                      {new Intl.NumberFormat("en-IN").format(
+                        Number(pricing.managed_annual_price ?? 9999)
+                      )}
+                      /yr
                     </option>
                   </select>
                 </div>

@@ -7,6 +7,7 @@ from .models import (
     MedicineStock,
     Pharmacist,
     Pharmacy,
+    PlatformSettings,
     StockUpdateLog,
     build_clean_slug,
 )
@@ -715,3 +716,28 @@ class PlatformStockLogSerializer(serializers.ModelSerializer):
             "remarks",
             "created_at",
         ]
+
+
+class PlatformPricingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PlatformSettings
+        fields = [
+            "self_update_plan_name",
+            "self_update_annual_price",
+            "self_update_description",
+            "managed_plan_name",
+            "managed_annual_price",
+            "managed_description",
+            "updated_at",
+        ]
+        read_only_fields = ["updated_at"]
+
+    def validate_self_update_annual_price(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Price cannot be negative.")
+        return value
+
+    def validate_managed_annual_price(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Price cannot be negative.")
+        return value

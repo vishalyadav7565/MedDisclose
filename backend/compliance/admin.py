@@ -1,6 +1,13 @@
 from django.contrib import admin
 
-from .models import EmailOTP, MedicineStock, Pharmacist, Pharmacy, StockUpdateLog
+from .models import (
+    EmailOTP,
+    MedicineStock,
+    Pharmacist,
+    Pharmacy,
+    PlatformSettings,
+    StockUpdateLog,
+)
 
 
 class PharmacistInline(admin.TabularInline):
@@ -99,3 +106,14 @@ class EmailOTPAdmin(admin.ModelAdmin):
     list_filter = ("is_verified", "is_consumed")
     search_fields = ("email",)
     readonly_fields = ("created_at",)
+
+
+@admin.register(PlatformSettings)
+class PlatformSettingsAdmin(admin.ModelAdmin):
+    list_display = (
+        "self_update_plan_name",
+        "self_update_annual_price",
+        "managed_plan_name",
+        "managed_annual_price",
+        "updated_at",
+    )
