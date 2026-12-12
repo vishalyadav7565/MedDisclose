@@ -23,6 +23,7 @@ import {
   Save,
   Search,
   ShieldAlert,
+  ShieldBan,
   ShieldCheck,
   Store,
   Trash2,
@@ -82,6 +83,8 @@ export function MedDiscloseAdminPage() {
 
   // Row action busy tracking
   const [busyStoreId, setBusyStoreId] = useState(null);
+  const [blockTarget, setBlockTarget] = useState(null);
+  const [blockReasonInput, setBlockReasonInput] = useState("");
 
   // Inspect / Edit Modal state
   const [selectedDetail, setSelectedDetail] = useState(null);
@@ -174,26 +177,66 @@ export function MedDiscloseAdminPage() {
     }
   };
 
-  const handleToggleActive = async (store) => {
+  const applyStoreBlockStatus = async (store, nextActive, blockReason = "") => {
     setBusyStoreId(store.id);
     setToast("");
     setPageError("");
     try {
       const updated = await updatePlatformPharmacy(store.id, {
-        is_active: !store.is_active,
+        is_active: nextActive,
+        block_reason: nextActive ? "" : blockReason.trim(),
       });
       setPharmacies((prev) =>
         prev.map((item) => (item.id === store.id ? updated : item))
       );
+      setSelectedDetail((prev) =>
+        prev?.pharmacy?.id === store.id ? { ...prev, pharmacy: updated } : prev
+      );
+      setEditDraft((prev) =>
+        prev && selectedDetail?.pharmacy?.id === store.id
+          ? {
+              ...prev,
+              is_active: Boolean(updated.is_active),
+              block_reason: updated.block_reason || "",
+            }
+          : prev
+      );
       setToast(
-        `${updated.name} is now ${updated.is_active ? "Active" : "Suspended"}.`
+        updated.is_active
+          ? `${updated.name} is now Unblocked — Public QR (/${updated.slug}/home) is live.`
+          : `${updated.name} has been Blocked — Public QR (/${updated.slug}/home) is now disabled.`
       );
       const ov = await fetchPlatformOverview();
       setOverview(ov);
+      return updated;
     } catch (err) {
-      setPageError(err?.message || "Could not update store status.");
+      setPageError(err?.message || "Could not update store block status.");
+      return null;
     } finally {
       setBusyStoreId(null);
+    }
+  };
+
+  const handleToggleActive = async (store) => {
+    if (store.is_active) {
+      setBlockTarget(store);
+      setBlockReasonInput(store.block_reason || "");
+      return;
+    }
+    await applyStoreBlockStatus(store, true, "");
+  };
+
+  const handleConfirmBlockStore = async (e) => {
+    e.preventDefault();
+    if (!blockTarget) return;
+    const updated = await applyStoreBlockStatus(
+      blockTarget,
+      false,
+      blockReasonInput
+    );
+    if (updated) {
+      setBlockTarget(null);
+      setBlockReasonInput("");
     }
   };
 
@@ -265,6 +308,7 @@ export function MedDiscloseAdminPage() {
       address: store.address || "",
       plan_type: store.plan_type || "TRIAL",
       is_active: Boolean(store.is_active),
+      block_reason: store.block_reason || "",
     });
     setConfirmDeleteId(null);
     setDetailLoading(true);
@@ -660,7 +704,7 @@ export function MedDiscloseAdminPage() {
                   {overview.active_pharmacies} Active
                 </span>
                 <span className="rounded-full bg-rose-100 px-2 py-0.5 text-rose-800">
-                  {overview.inactive_pharmacies} Suspended
+                  {overview.inactive_pharmacies} Blocked (QR Off)
                 </span>
               </div>
             </div>
@@ -816,8 +860,8 @@ export function MedDiscloseAdminPage() {
                     className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 font-bold text-slate-700 focus:border-emerald-600 focus:outline-none"
                   >
                     <option value="all">All Status</option>
-                    <option value="true">Active Only</option>
-                    <option value="false">Suspended Only</option>
+                    <option value="true">Active (QR Live)</option>
+                    <option value="false">Blocked (QR Off)</option>
                   </select>
 
                   <select
@@ -890,7 +934,11 @@ export function MedDiscloseAdminPage() {
                       return (
                         <tr
                           key={store.id}
-                          className="transition-colors hover:bg-emerald-50/30"
+                          className={`transition-colors ${
+                            store.is_active
+                              ? "hover:bg-emerald-50/30"
+                              : "bg-rose-50/40 hover:bg-rose-50/70"
+                          }`}
                         >
                           <td className="px-4 py-3.5">
                             <div className="flex items-center gap-3">
@@ -914,10 +962,19 @@ export function MedDiscloseAdminPage() {
                                     href={`/${store.slug}/home`}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="font-mono text-[11px] font-bold text-emerald-700 hover:underline"
+                                    className={`font-mono text-[11px] font-bold hover:underline ${
+                                      store.is_active
+                                        ? "text-emerald-700"
+                                        : "text-rose-700 line-through"
+                                    }`}
                                   >
                                     /{store.slug}/home
                                   </a>
+                                  {!store.is_active && (
+                                    <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-800">
+                                      QR Disabled
+                                    </span>
+                                  )}
                                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
                                     {store.pharmacy_type}
                                   </span>
@@ -1004,18 +1061,49 @@ export function MedDiscloseAdminPage() {
                           </td>
 
                           <td className="px-4 py-3.5 text-center">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleToggleActive(store)}
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors disabled:opacity-60 ${
-                                store.is_active
-                                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                                  : "bg-rose-100 text-rose-800 hover:bg-rose-200"
-                              }`}
-                            >
-                              {store.is_active ? "Active" : "Suspended"}
-                            </button>
+                            <div className="flex flex-col items-center gap-1">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                  store.is_active
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-rose-100 text-rose-800"
+                                }`}
+                              >
+                                {store.is_active
+                                  ? "Active • QR Live"
+                                  : "Blocked • QR Off"}
+                              </span>
+                              {!store.is_active && store.block_reason && (
+                                <span
+                                  title={store.block_reason}
+                                  className="max-w-[140px] truncate text-[10px] font-medium text-rose-700"
+                                >
+                                  {store.block_reason}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleToggleActive(store)}
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-extrabold transition-colors disabled:opacity-60 ${
+                                  store.is_active
+                                    ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                    : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                }`}
+                              >
+                                {store.is_active ? (
+                                  <>
+                                    <ShieldBan className="h-3 w-3" />
+                                    <span>Block Store</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ShieldCheck className="h-3 w-3" />
+                                    <span>Unblock</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
                           </td>
 
                           <td className="px-4 py-3.5 text-right whitespace-nowrap">
@@ -1371,6 +1459,36 @@ export function MedDiscloseAdminPage() {
             </div>
 
             <div className="space-y-5 p-5 text-xs">
+              {!selectedDetail.pharmacy.is_active && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-rose-900">
+                  <div className="flex items-start gap-2.5">
+                    <ShieldBan className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+                    <div>
+                      <p className="font-extrabold">
+                        Store Blocked — Public QR Code Disabled
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-rose-800">
+                        Scanning /{selectedDetail.pharmacy.slug}/home shows a Store Blocked message and hides all disclosures.
+                        {selectedDetail.pharmacy.block_reason
+                          ? ` Reason: ${selectedDetail.pharmacy.block_reason}`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyStoreId === selectedDetail.pharmacy.id}
+                    onClick={() =>
+                      applyStoreBlockStatus(selectedDetail.pharmacy, true, "")
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Unblock Store</span>
+                  </button>
+                </div>
+              )}
+
               {/* Quick Credentials, QR & Documents Strip */}
               <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
                 <div className="space-y-2">
@@ -1381,12 +1499,22 @@ export function MedDiscloseAdminPage() {
                     <img
                       src={selectedDetail.pharmacy.qr_code_url}
                       alt="Counter QR"
-                      className="h-24 w-24 rounded-xl border border-slate-200 bg-white p-1 object-contain"
+                      className={`h-24 w-24 rounded-xl border bg-white p-1 object-contain ${
+                        selectedDetail.pharmacy.is_active
+                          ? "border-slate-200"
+                          : "border-rose-300 opacity-50 grayscale"
+                      }`}
                     />
                   ) : (
                     <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
                       <QrCode className="h-8 w-8" />
                     </div>
+                  )}
+                  {!selectedDetail.pharmacy.is_active && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                      <ShieldBan className="h-3 w-3" />
+                      <span>QR Disabled</span>
+                    </span>
                   )}
                   <div className="flex flex-wrap gap-1.5">
                     <button
@@ -1651,23 +1779,45 @@ export function MedDiscloseAdminPage() {
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                  <label className="inline-flex cursor-pointer items-center gap-2 font-bold text-slate-800">
-                    <input
-                      type="checkbox"
-                      checked={editDraft.is_active}
-                      onChange={(e) =>
-                        setEditDraft({
-                          ...editDraft,
-                          is_active: e.target.checked,
-                        })
-                      }
-                      className="h-4 w-4 rounded border-slate-300 text-emerald-700"
-                    />
-                    <span>Store Active (Public QR Portal Live)</span>
-                  </label>
+                <div className="space-y-3 border-t border-slate-100 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="inline-flex cursor-pointer items-center gap-2 font-bold text-slate-800">
+                      <input
+                        type="checkbox"
+                        checked={editDraft.is_active}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            is_active: e.target.checked,
+                          })
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                      />
+                      <span>Store Active (Uncheck to Block Store &amp; Disable QR)</span>
+                    </label>
+                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  {!editDraft.is_active && (
+                    <div>
+                      <label className="block font-bold text-rose-800">
+                        Block Reason (Shown on Blocked QR Screen)
+                      </label>
+                      <input
+                        type="text"
+                        value={editDraft.block_reason}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            block_reason: e.target.value,
+                          })
+                        }
+                        placeholder="e.g. Weekly stock update overdue / Subscription payment pending"
+                        className="mt-1 w-full rounded-xl border border-rose-300 bg-rose-50/50 px-3 py-2 text-slate-900 focus:border-rose-600 focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     {confirmDeleteId === selectedDetail.pharmacy.id ? (
                       <div className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5">
                         <span className="font-bold text-rose-800">
@@ -1775,6 +1925,95 @@ export function MedDiscloseAdminPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {/* Block Store Confirmation Modal */}
+      {blockTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={handleConfirmBlockStore}
+            className="w-full max-w-md space-y-4 rounded-3xl border border-rose-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+                <ShieldBan className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Block Store &amp; Disable QR Code
+                </h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Blocking{" "}
+                  <span className="font-bold text-slate-900">
+                    {blockTarget.name}
+                  </span>{" "}
+                  will immediately disable{" "}
+                  <span className="font-mono font-bold text-rose-700">
+                    /{blockTarget.slug}/home
+                  </span>{" "}
+                  and prevent owner dashboard login until unblocked.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <label className="block font-bold text-slate-700">
+                Block Reason (Optional — shown when QR is scanned)
+              </label>
+              <input
+                type="text"
+                value={blockReasonInput}
+                onChange={(e) => setBlockReasonInput(e.target.value)}
+                placeholder="e.g. Subscription renewal pending / License check"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-rose-600 focus:outline-none"
+              />
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {[
+                  "Subscription payment pending",
+                  "Weekly stock update overdue",
+                  "Drug license verification pending",
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setBlockReasonInput(preset)}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setBlockTarget(null);
+                  setBlockReasonInput("");
+                }}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyStoreId === blockTarget.id}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-700 px-4 py-2 font-extrabold text-white hover:bg-rose-800 disabled:opacity-60"
+              >
+                {busyStoreId === blockTarget.id ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ShieldBan className="h-3.5 w-3.5" />
+                )}
+                <span>Block Store (Disable QR)</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

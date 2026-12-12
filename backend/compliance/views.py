@@ -273,6 +273,24 @@ class PublicPharmacyDirectoryView(generics.ListAPIView):
         return qs
 
 
+def _blocked_store_response(pharmacy: Pharmacy) -> Response:
+    return Response(
+        {
+            "detail": (
+                "This store has been blocked by ReconMart Admin. "
+                "Its QR code and public disclosures are currently disabled."
+            ),
+            "code": "STORE_BLOCKED",
+            "blocked": True,
+            "store_name": pharmacy.name,
+            "slug": pharmacy.slug,
+            "block_reason": pharmacy.block_reason or "",
+            "blocked_at": pharmacy.blocked_at,
+        },
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
+
 class PublicStoreDetailView(APIView):
     """GET /api/public/store/<slug>/ — Full UPFSDA disclosure payload for QR scan."""
 
@@ -282,8 +300,9 @@ class PublicStoreDetailView(APIView):
         pharmacy = get_object_or_404(
             Pharmacy.objects.prefetch_related("pharmacists"),
             slug__iexact=slug.strip(),
-            is_active=True,
         )
+        if not pharmacy.is_active:
+            return _blocked_store_response(pharmacy)
         serializer = PharmacyPublicDetailSerializer(
             pharmacy, context={"request": request}
         )
@@ -307,9 +326,22 @@ class PublicStoreMedicinesView(generics.ListAPIView):
     ]
     ordering = ["brand_name"]
 
+    def _get_store(self):
+        if not hasattr(self, "_cached_store"):
+            slug = self.kwargs["slug"].strip()
+            self._cached_store = get_object_or_404(Pharmacy, slug__iexact=slug)
+        return self._cached_store
+
+    def list(self, request, *args, **kwargs):
+        pharmacy = self._get_store()
+        if not pharmacy.is_active:
+            return _blocked_store_response(pharmacy)
+        return super().list(request, *args, **kwargs)
+
     def get_queryset(self):
-        slug = self.kwargs["slug"].strip()
-        pharmacy = get_object_or_404(Pharmacy, slug__iexact=slug, is_active=True)
+        pharmacy = self._get_store()
+        if not pharmacy.is_active:
+            return MedicineStock.objects.none()
         qs = MedicineStock.objects.filter(pharmacy=pharmacy)
 
         search = (self.request.query_params.get("search") or "").strip()

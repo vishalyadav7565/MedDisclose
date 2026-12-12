@@ -11,7 +11,17 @@ class IsPharmacyOwner(BasePermission):
         if not user or not user.is_authenticated:
             return False
         pharmacy = getattr(user, "pharmacy", None)
-        return bool(pharmacy and pharmacy.is_active)
+        if not pharmacy:
+            self.message = "No pharmacy store is linked to this account."
+            return False
+        if not pharmacy.is_active:
+            reason = f" Reason: {pharmacy.block_reason}" if pharmacy.block_reason else ""
+            self.message = (
+                "This store has been blocked by ReconMart Admin. "
+                f"Public QR code and store dashboard are disabled.{reason}"
+            )
+            return False
+        return True
 
     def has_object_permission(self, request, view, obj):
         pharmacy = getattr(request.user, "pharmacy", None)

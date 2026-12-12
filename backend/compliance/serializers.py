@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.contrib.auth import authenticate, get_user_model
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
@@ -447,6 +448,17 @@ class LoginSerializer(serializers.Serializer):
         if not authenticated.is_active:
             raise serializers.ValidationError("This user account is disabled.")
 
+        if not authenticated.is_staff and not authenticated.is_superuser:
+            pharmacy = getattr(authenticated, "pharmacy", None)
+            if pharmacy and not pharmacy.is_active:
+                reason = (
+                    f" Reason: {pharmacy.block_reason}" if pharmacy.block_reason else ""
+                )
+                raise serializers.ValidationError(
+                    "This pharmacy store has been blocked by ReconMart Admin. "
+                    f"Public QR code and store login are disabled.{reason}"
+                )
+
         attrs["user"] = authenticated
         return attrs
 
@@ -652,6 +664,8 @@ class PlatformPharmacySerializer(serializers.ModelSerializer):
             "public_url",
             "plan_type",
             "is_active",
+            "block_reason",
+            "blocked_at",
             "last_stock_updated_at",
             "is_weekly_compliant",
             "owner_email",
@@ -665,10 +679,29 @@ class PlatformPharmacySerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "slug",
+            "blocked_at",
             "last_stock_updated_at",
             "created_at",
             "updated_at",
         ]
+
+    def update(self, instance, validated_data):
+        was_active = instance.is_active
+        next_active = validated_data.get("is_active", was_active)
+        instance = super().update(instance, validated_data)
+
+        if not next_active:
+            if was_active or instance.blocked_at is None:
+                instance.blocked_at = timezone.now()
+                instance.save(update_fields=["blocked_at", "updated_at"])
+        else:
+            if not was_active or instance.blocked_at is not None or instance.block_reason:
+                instance.blocked_at = None
+                if "block_reason" not in validated_data:
+                    instance.block_reason = ""
+                instance.save(update_fields=["blocked_at", "block_reason", "updated_at"])
+
+        return instance
 
     def get_license_document_url(self, obj):
         return _abs_url(self.context.get("request"), obj.license_document)

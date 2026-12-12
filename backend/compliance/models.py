@@ -101,6 +101,13 @@ class Pharmacy(models.Model):
         default=PlanType.TRIAL,
     )
     is_active = models.BooleanField(default=True, db_index=True)
+    block_reason = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Optional reason shown when store QR portal is blocked by ReconMart Admin.",
+    )
+    blocked_at = models.DateTimeField(null=True, blank=True)
     last_stock_updated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -577,14 +577,81 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(detail.status_code, status.HTTP_200_OK)
         self.assertEqual(detail.data["pharmacy"]["slug"], "BHAGWATIMEDICALSTORE")
 
+        # Log in as Bhagwati owner before blocking so we can verify existing JWT also loses access
+        bhagwati_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "bhagwatimedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.assertEqual(bhagwati_login.status_code, status.HTTP_200_OK)
+        bhagwati_token = bhagwati_login.data["access"]
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
+        )
+
+        # Block store from admin panel -> QR endpoints, directory & owner login must fail
         patch_resp = self.client.patch(
             f"/api/platform/pharmacies/{bhagwati_id}/",
-            {"is_active": False, "plan_type": "TRIAL"},
+            {
+                "is_active": False,
+                "plan_type": "TRIAL",
+                "block_reason": "Weekly update overdue",
+            },
             format="json",
         )
         self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
         self.assertFalse(patch_resp.data["is_active"])
         self.assertEqual(patch_resp.data["plan_type"], "TRIAL")
+        self.assertEqual(patch_resp.data["block_reason"], "Weekly update overdue")
+        self.assertIsNotNone(patch_resp.data["blocked_at"])
+
+        # Public QR endpoints must return 403 STORE_BLOCKED
+        blocked_store_resp = self.client.get("/api/public/store/BHAGWATIMEDICALSTORE/")
+        self.assertEqual(blocked_store_resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(blocked_store_resp.data["code"], "STORE_BLOCKED")
+        self.assertTrue(blocked_store_resp.data["blocked"])
+        self.assertEqual(blocked_store_resp.data["block_reason"], "Weekly update overdue")
+
+        blocked_meds_resp = self.client.get(
+            "/api/public/store/BHAGWATIMEDICALSTORE/medicines/"
+        )
+        self.assertEqual(blocked_meds_resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(blocked_meds_resp.data["code"], "STORE_BLOCKED")
+
+        # Blocked store excluded from public directory
+        dir_resp = self.client.get("/api/public/directory/?search=Bhagwati")
+        self.assertEqual(dir_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(dir_resp.data["results"]), 0)
+
+        # Blocked store owner cannot log in or use existing token
+        blocked_owner_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "bhagwatimedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.assertEqual(blocked_owner_login.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {bhagwati_token}")
+        blocked_owner_profile = self.client.get("/api/admin/pharmacy/profile/")
+        self.assertEqual(blocked_owner_profile.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Unblock store as admin -> QR portal works again
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
+        )
+        unblock_resp = self.client.patch(
+            f"/api/platform/pharmacies/{bhagwati_id}/",
+            {"is_active": True},
+            format="json",
+        )
+        self.assertEqual(unblock_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(unblock_resp.data["is_active"])
+        self.assertIsNone(unblock_resp.data["blocked_at"])
+        self.assertEqual(unblock_resp.data["block_reason"], "")
+
+        restored_qr = self.client.get("/api/public/store/BHAGWATIMEDICALSTORE/")
+        self.assertEqual(restored_qr.status_code, status.HTTP_200_OK)
 
         # Regenerate QR
         qr_resp = self.client.post(

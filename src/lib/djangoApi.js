@@ -94,7 +94,11 @@ export async function djangoFetch(path, options = {}) {
     : null;
 
   if (!response.ok) {
-    throw new Error(extractErrorMessage(data, response.status));
+    const err = new Error(extractErrorMessage(data, response.status));
+    err.status = response.status;
+    err.code = data?.code || "";
+    err.data = data;
+    throw err;
   }
 
   return data;

@@ -316,7 +316,14 @@ export async function fetchPublicStoreBySlug(rawSlug) {
         ? medsPayload
         : medsPayload?.results || [];
       return { ...mapDjangoStore(storePayload, medRows), isDemoFallback: false };
-    } catch {
+    } catch (err) {
+      if (
+        err?.code === "STORE_BLOCKED" ||
+        err?.data?.blocked ||
+        err?.status === 403
+      ) {
+        throw err;
+      }
       return null;
     }
   }

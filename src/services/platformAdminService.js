@@ -115,6 +115,8 @@ export async function fetchPlatformPharmacies(filters = {}) {
       public_url: `/${s.slug}/home`,
       plan_type: idx === 1 ? "HOSPITAL_ANNUAL" : "RETAIL_ANNUAL",
       is_active: true,
+      block_reason: "",
+      blocked_at: null,
       last_stock_updated_at: new Date().toISOString(),
       is_weekly_compliant: true,
       owner_email: s.email || "",
