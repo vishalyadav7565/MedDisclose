@@ -21,7 +21,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import MedicineStock, Pharmacy, PlatformSettings, StockUpdateLog
+from .models import (
+    MedicineStock,
+    Pharmacy,
+    PlatformSettings,
+    RegistrationPopupConfig,
+    StockUpdateLog,
+)
 from .permissions import IsPharmacyOwner, IsPlatformAdmin
 from .serializers import (
     AdminPharmacyProfileSerializer,
@@ -33,6 +39,7 @@ from .serializers import (
     PlatformPricingSerializer,
     PlatformStockLogSerializer,
     RegisterPharmacySerializer,
+    RegistrationPopupSerializer,
     StockUpdateLogSerializer,
 )
 
@@ -922,6 +929,7 @@ class PlatformOverviewView(APIView):
             "-created_at"
         )[:25]
         pricing = PlatformSettings.get_solo()
+        popup = RegistrationPopupConfig.get_solo()
 
         return Response(
             {
@@ -937,6 +945,7 @@ class PlatformOverviewView(APIView):
                 "out_of_stock_medicines": out_of_stock_medicines,
                 "plan_breakdown": plan_breakdown,
                 "pricing": PlatformPricingSerializer(pricing).data,
+                "popup": RegistrationPopupSerializer(popup).data,
                 "recent_logs": PlatformStockLogSerializer(recent_logs, many=True).data,
             }
         )
@@ -1145,6 +1154,37 @@ class PlatformPricingAdminView(APIView):
         settings_obj = PlatformSettings.get_solo()
         serializer = PlatformPricingSerializer(
             settings_obj,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class PublicPopupView(APIView):
+    """GET /api/public/popup/ — Registration offer popup card config for landing visitors."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        popup_obj = RegistrationPopupConfig.get_solo()
+        return Response(RegistrationPopupSerializer(popup_obj).data)
+
+
+class PlatformPopupAdminView(APIView):
+    """GET / PATCH /api/platform/popup/ — Manage registration popup offer & style from Admin Panel."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def get(self, request):
+        popup_obj = RegistrationPopupConfig.get_solo()
+        return Response(RegistrationPopupSerializer(popup_obj).data)
+
+    def patch(self, request):
+        popup_obj = RegistrationPopupConfig.get_solo()
+        serializer = RegistrationPopupSerializer(
+            popup_obj,
             data=request.data,
             partial=True,
         )

@@ -32,6 +32,7 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const selectedPlan = searchParams.get("plan");
+  const offerCode = (searchParams.get("offer") || "").trim();
   const {
     user,
     loading,
@@ -420,6 +421,20 @@ export function RegisterPage() {
           {error && (
             <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-800">
               {error}
+            </div>
+          )}
+
+          {offerCode && (
+            <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900">
+              <span>
+                Promotional Offer Applied:{" "}
+                <span className="rounded bg-white px-2 py-0.5 font-mono font-extrabold text-emerald-800 ring-1 ring-emerald-300">
+                  {offerCode}
+                </span>
+              </span>
+              <span className="text-[11px] font-semibold text-emerald-700">
+                Active Launch Benefit
+              </span>
             </div>
           )}
 

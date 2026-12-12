@@ -6,6 +6,7 @@ from .models import (
     Pharmacist,
     Pharmacy,
     PlatformSettings,
+    RegistrationPopupConfig,
     StockUpdateLog,
 )
 
@@ -115,5 +116,18 @@ class PlatformSettingsAdmin(admin.ModelAdmin):
         "self_update_annual_price",
         "managed_plan_name",
         "managed_annual_price",
+        "updated_at",
+    )
+
+
+@admin.register(RegistrationPopupConfig)
+class RegistrationPopupConfigAdmin(admin.ModelAdmin):
+    list_display = (
+        "title",
+        "is_enabled",
+        "theme_style",
+        "layout_style",
+        "coupon_code",
+        "popup_version",
         "updated_at",
     )

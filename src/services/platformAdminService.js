@@ -12,6 +12,61 @@ export const DEFAULT_PLATFORM_PRICING = {
     "Automated stock updates plus dedicated weekly updates handled by ReconMart team.",
 };
 
+export const DEFAULT_POPUP_CONFIG = {
+  is_enabled: true,
+  badge_text: "Limited Launch Offer",
+  title: "Register Your Pharmacy & Go Live with UPFSDA QR!",
+  subtitle:
+    "Launch your verified medicine price transparency & Counter QR standee portal in under 2 minutes.",
+  offer_highlight:
+    "Special Offer: 7-Day Free Trial + Priority Onboarding Support Included",
+  coupon_code: "RECON2026",
+  highlights:
+    "Instant UPFSDA Counter QR Code & Printable Standee\nSelf-Update & Auto-Managed Annual Plans Available\nVerified Pharmacist Photo & Dual License Display",
+  cta_label: "Register Store Now",
+  cta_link: "/register",
+  dismiss_label: "Maybe Later",
+  theme_style: "emerald",
+  layout_style: "center_modal",
+  card_radius: "rounded",
+  delay_seconds: 1,
+  show_frequency: "once_per_session",
+  popup_version: 1,
+};
+
+export async function fetchPublicPopup() {
+  if (!isDjangoApiConfigured) {
+    return DEFAULT_POPUP_CONFIG;
+  }
+  try {
+    const data = await djangoFetch("/api/public/popup/");
+    return {
+      ...DEFAULT_POPUP_CONFIG,
+      ...(data || {}),
+    };
+  } catch {
+    return DEFAULT_POPUP_CONFIG;
+  }
+}
+
+export async function fetchPlatformPopup() {
+  if (!isDjangoApiConfigured) {
+    return DEFAULT_POPUP_CONFIG;
+  }
+  return djangoFetch("/api/platform/popup/", { auth: true });
+}
+
+export async function updatePlatformPopup(patch) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to update registration popup.");
+  }
+  return djangoFetch("/api/platform/popup/", {
+    method: "PATCH",
+    auth: true,
+    body: patch,
+  });
+}
+
 export async function fetchPublicPricing() {
   if (!isDjangoApiConfigured) {
     return DEFAULT_PLATFORM_PRICING;
@@ -78,6 +133,7 @@ export async function fetchPlatformOverview() {
         HOSPITAL_ANNUAL: 1,
       },
       pricing: DEFAULT_PLATFORM_PRICING,
+      popup: DEFAULT_POPUP_CONFIG,
       recent_logs: [],
       isDemoFallback: true,
     };

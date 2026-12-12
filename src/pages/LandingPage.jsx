@@ -37,9 +37,12 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { StoreLogo } from "../components/StoreLogo";
+import { RegistrationOfferPopup } from "../components/RegistrationOfferPopup";
 import { fetchPublicStoreDirectory } from "../services/pharmacyService";
 import {
   DEFAULT_PLATFORM_PRICING,
+  DEFAULT_POPUP_CONFIG,
+  fetchPublicPopup,
   fetchPublicPricing,
 } from "../services/platformAdminService";
 
@@ -61,10 +64,14 @@ export function LandingPage() {
   const [stores, setStores] = useState([]);
   const [loadingDirectory, setLoadingDirectory] = useState(true);
   const [pricing, setPricing] = useState(DEFAULT_PLATFORM_PRICING);
+  const [popupConfig, setPopupConfig] = useState(DEFAULT_POPUP_CONFIG);
+  const [popupOpen, setPopupOpen] = useState(false);
   const [infoModal, setInfoModal] = useState(null); // "terms" | "privacy" | "order" | "support" | null
 
   useEffect(() => {
     let active = true;
+    let timerId = null;
+
     fetchPublicStoreDirectory()
       .then((list) => {
         if (active) setStores(list);
@@ -78,10 +85,50 @@ export function LandingPage() {
     fetchPublicPricing().then((cfg) => {
       if (active && cfg) setPricing(cfg);
     });
+    fetchPublicPopup().then((cfg) => {
+      if (!active || !cfg) return;
+      setPopupConfig(cfg);
+      if (!cfg.is_enabled) return;
+
+      const versionKey = `reconmart_popup_dismissed_v${cfg.popup_version || 1}`;
+      let alreadyDismissed = false;
+      try {
+        if (cfg.show_frequency === "once_per_update") {
+          alreadyDismissed = localStorage.getItem(versionKey) === "1";
+        } else if (cfg.show_frequency === "once_per_session") {
+          alreadyDismissed = sessionStorage.getItem(versionKey) === "1";
+        }
+      } catch {
+        alreadyDismissed = false;
+      }
+
+      if (!alreadyDismissed) {
+        const delayMs = Math.max(0, Number(cfg.delay_seconds ?? 1)) * 1000;
+        timerId = setTimeout(() => {
+          if (active) setPopupOpen(true);
+        }, delayMs);
+      }
+    });
+
     return () => {
       active = false;
+      if (timerId) clearTimeout(timerId);
     };
   }, []);
+
+  const handleCloseOfferPopup = () => {
+    setPopupOpen(false);
+    const versionKey = `reconmart_popup_dismissed_v${popupConfig?.popup_version || 1}`;
+    try {
+      if (popupConfig?.show_frequency === "once_per_update") {
+        localStorage.setItem(versionKey, "1");
+      } else if (popupConfig?.show_frequency === "once_per_session") {
+        sessionStorage.setItem(versionKey, "1");
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  };
 
   const filteredStores = useMemo(() => {
     const q = directoryQuery.trim().toLowerCase();
@@ -1296,6 +1343,12 @@ export function LandingPage() {
           </div>
         </div>
       )}
+      {/* Admin-Managed Registration Recommendation & Offer Popup Card */}
+      <RegistrationOfferPopup
+        popup={popupConfig}
+        open={popupOpen}
+        onClose={handleCloseOfferPopup}
+      />
     </div>
   );
 }

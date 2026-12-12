@@ -17,8 +17,10 @@ from .views import (
     PlatformPharmacyListView,
     PlatformPharmacyRegenerateQRView,
     PlatformPharmacySendEmailView,
+    PlatformPopupAdminView,
     PlatformPricingAdminView,
     PublicPharmacyDirectoryView,
+    PublicPopupView,
     PublicPricingView,
     PublicStoreDetailView,
     PublicStoreMedicinesView,
@@ -37,6 +39,11 @@ urlpatterns = [
         "public/pricing/",
         PublicPricingView.as_view(),
         name="public-pricing",
+    ),
+    path(
+        "public/popup/",
+        PublicPopupView.as_view(),
+        name="public-popup",
     ),
     path(
         "public/store/<slug:slug>/",
@@ -115,6 +122,11 @@ urlpatterns = [
         "platform/pricing/",
         PlatformPricingAdminView.as_view(),
         name="platform-pricing",
+    ),
+    path(
+        "platform/popup/",
+        PlatformPopupAdminView.as_view(),
+        name="platform-popup",
     ),
     path(
         "platform/pharmacies/",

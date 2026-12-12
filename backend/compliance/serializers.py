@@ -9,6 +9,7 @@ from .models import (
     Pharmacist,
     Pharmacy,
     PlatformSettings,
+    RegistrationPopupConfig,
     StockUpdateLog,
     build_clean_slug,
 )
@@ -774,3 +775,46 @@ class PlatformPricingSerializer(serializers.ModelSerializer):
         if value < 0:
             raise serializers.ValidationError("Price cannot be negative.")
         return value
+
+
+class RegistrationPopupSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RegistrationPopupConfig
+        fields = [
+            "is_enabled",
+            "badge_text",
+            "title",
+            "subtitle",
+            "offer_highlight",
+            "coupon_code",
+            "highlights",
+            "cta_label",
+            "cta_link",
+            "dismiss_label",
+            "theme_style",
+            "layout_style",
+            "card_radius",
+            "delay_seconds",
+            "show_frequency",
+            "popup_version",
+            "updated_at",
+        ]
+        read_only_fields = ["popup_version", "updated_at"]
+
+    def validate_delay_seconds(self, value):
+        if value < 0 or value > 30:
+            raise serializers.ValidationError(
+                "Delay must be between 0 and 30 seconds."
+            )
+        return value
+
+    def validate_cta_link(self, value):
+        cleaned = (value or "").strip()
+        return cleaned or "/register"
+
+    def update(self, instance, validated_data):
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.popup_version = (instance.popup_version or 1) + 1
+        instance.save()
+        return instance

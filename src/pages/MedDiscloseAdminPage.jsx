@@ -9,6 +9,7 @@ import {
   ClipboardList,
   ExternalLink,
   FileCheck2,
+  Gift,
   IndianRupee,
   Loader2,
   Lock,
@@ -17,6 +18,7 @@ import {
   Mail,
   MapPin,
   Package,
+  Palette,
   Phone,
   QrCode,
   RefreshCw,
@@ -25,16 +27,22 @@ import {
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  Sparkles,
   Store,
   Trash2,
   X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { PharmacistAvatar } from "../components/PharmacistAvatar";
+import {
+  POPUP_THEMES,
+  RegistrationOfferPopupCard,
+} from "../components/RegistrationOfferPopup";
 import { StoreLogo } from "../components/StoreLogo";
 import { formatTimestampIST, isImageUrl } from "../data/sampleData";
 import {
   DEFAULT_PLATFORM_PRICING,
+  DEFAULT_POPUP_CONFIG,
   deletePlatformPharmacy,
   fetchPlatformOverview,
   fetchPlatformPharmacies,
@@ -42,6 +50,7 @@ import {
   regeneratePlatformPharmacyQr,
   sendPlatformPharmacyEmail,
   updatePlatformPharmacy,
+  updatePlatformPopup,
   updatePlatformPricing,
 } from "../services/platformAdminService";
 
@@ -98,6 +107,10 @@ export function MedDiscloseAdminPage() {
   const [pricingDraft, setPricingDraft] = useState(DEFAULT_PLATFORM_PRICING);
   const [savingPricing, setSavingPricing] = useState(false);
 
+  // Registration Offer Popup & Style editor state
+  const [popupDraft, setPopupDraft] = useState(DEFAULT_POPUP_CONFIG);
+  const [savingPopup, setSavingPopup] = useState(false);
+
   const planLabels = useMemo(
     () => ({
       TRIAL: "Free Trial",
@@ -129,6 +142,9 @@ export function MedDiscloseAdminPage() {
       setOverview(ov);
       if (ov?.pricing) {
         setPricingDraft({ ...DEFAULT_PLATFORM_PRICING, ...ov.pricing });
+      }
+      if (ov?.popup) {
+        setPopupDraft({ ...DEFAULT_POPUP_CONFIG, ...ov.popup });
       }
       setPharmacies(list);
     } catch (err) {
@@ -287,6 +303,43 @@ export function MedDiscloseAdminPage() {
       setPageError(err?.message || "Could not save annual pricing.");
     } finally {
       setSavingPricing(false);
+    }
+  };
+
+  const handleSavePopup = async (e) => {
+    e.preventDefault();
+    setSavingPopup(true);
+    setPageError("");
+    setToast("");
+    try {
+      const updated = await updatePlatformPopup({
+        is_enabled: Boolean(popupDraft.is_enabled),
+        badge_text: popupDraft.badge_text.trim(),
+        title: popupDraft.title.trim(),
+        subtitle: popupDraft.subtitle.trim(),
+        offer_highlight: popupDraft.offer_highlight.trim(),
+        coupon_code: popupDraft.coupon_code.trim(),
+        highlights: popupDraft.highlights,
+        cta_label: popupDraft.cta_label.trim(),
+        cta_link: popupDraft.cta_link.trim() || "/register",
+        dismiss_label: popupDraft.dismiss_label.trim(),
+        theme_style: popupDraft.theme_style,
+        layout_style: popupDraft.layout_style,
+        card_radius: popupDraft.card_radius,
+        delay_seconds: Number(popupDraft.delay_seconds || 0),
+        show_frequency: popupDraft.show_frequency,
+      });
+      setPopupDraft({ ...DEFAULT_POPUP_CONFIG, ...updated });
+      setOverview((prev) => (prev ? { ...prev, popup: updated } : prev));
+      setToast(
+        updated.is_enabled
+          ? `Registration Popup & Offer saved (v${updated.popup_version}) — visitors will now see the updated card!`
+          : `Registration Popup turned OFF (v${updated.popup_version}).`
+      );
+    } catch (err) {
+      setPageError(err?.message || "Could not save popup configuration.");
+    } finally {
+      setSavingPopup(false);
     }
   };
 
@@ -823,6 +876,28 @@ export function MedDiscloseAdminPage() {
           >
             <IndianRupee className="h-4 w-4" />
             <span>Annual Pricing (₹{formatInrNum(pricingDraft.self_update_annual_price)} / ₹{formatInrNum(pricingDraft.managed_annual_price)})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("popup")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "popup"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Gift className="h-4 w-4" />
+            <span>Popup &amp; Offers</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                popupDraft.is_enabled
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              {popupDraft.is_enabled ? "ON" : "OFF"}
+            </span>
           </button>
         </div>
 
@@ -1417,6 +1492,359 @@ export function MedDiscloseAdminPage() {
                 </button>
               </div>
             </form>
+          </section>
+        )}
+
+        {/* TAB 4: REGISTRATION POPUP CARD, OFFERS & STYLE CONTROL */}
+        {activeTab === "popup" && (
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Editor Form */}
+            <form
+              onSubmit={handleSavePopup}
+              className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7 sm:p-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
+                    Website Registration Popup &amp; Offer Card
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Customize the promotional registration popup shown on{" "}
+                    <span className="font-mono font-bold text-emerald-700">/</span>. Saving bumps version (v{popupDraft.popup_version || 1}) so visitors see updates right away.
+                  </p>
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-extrabold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(popupDraft.is_enabled)}
+                    onChange={(e) =>
+                      setPopupDraft({
+                        ...popupDraft,
+                        is_enabled: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                  />
+                  <span>
+                    {popupDraft.is_enabled ? "Popup Enabled (Live)" : "Popup Turned Off"}
+                  </span>
+                </label>
+              </div>
+
+              {/* Card Style & Display Controls */}
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+                <div className="flex items-center gap-2 font-extrabold text-slate-900">
+                  <Palette className="h-4 w-4 text-emerald-700" />
+                  <span>Popup Style &amp; Display Controls</span>
+                </div>
+
+                <div>
+                  <span className="block font-bold text-slate-700">
+                    Card Color Theme
+                  </span>
+                  <div className="mt-1.5 flex flex-wrap gap-2">
+                    {Object.entries(POPUP_THEMES).map(([key, themeCfg]) => {
+                      const active = popupDraft.theme_style === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() =>
+                            setPopupDraft({ ...popupDraft, theme_style: key })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-bold transition-all ${
+                            active
+                              ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          <span
+                            className={`h-3 w-3 rounded-full bg-gradient-to-r ${themeCfg.swatch}`}
+                          />
+                          <span>{themeCfg.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Popup Layout Style
+                    </label>
+                    <select
+                      value={popupDraft.layout_style}
+                      onChange={(e) =>
+                        setPopupDraft({
+                          ...popupDraft,
+                          layout_style: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 font-semibold text-slate-800 focus:border-emerald-600 focus:outline-none"
+                    >
+                      <option value="center_modal">Centered Offer Card</option>
+                      <option value="corner_card">Bottom-Right Floating Card</option>
+                      <option value="top_spotlight">Top Spotlight Card</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Corner Style
+                    </label>
+                    <select
+                      value={popupDraft.card_radius}
+                      onChange={(e) =>
+                        setPopupDraft({
+                          ...popupDraft,
+                          card_radius: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 font-semibold text-slate-800 focus:border-emerald-600 focus:outline-none"
+                    >
+                      <option value="rounded">Smooth Rounded</option>
+                      <option value="pill_soft">Extra Soft 3XL</option>
+                      <option value="sharp">Crisp Classic</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Show Frequency
+                    </label>
+                    <select
+                      value={popupDraft.show_frequency}
+                      onChange={(e) =>
+                        setPopupDraft({
+                          ...popupDraft,
+                          show_frequency: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 font-semibold text-slate-800 focus:border-emerald-600 focus:outline-none"
+                    >
+                      <option value="once_per_session">Once Per Session</option>
+                      <option value="once_per_update">Until Popup Changes</option>
+                      <option value="always">Every Page Visit</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Open Delay (Seconds)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="30"
+                      value={popupDraft.delay_seconds}
+                      onChange={(e) =>
+                        setPopupDraft({
+                          ...popupDraft,
+                          delay_seconds: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Promo / Offer Code (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={popupDraft.coupon_code}
+                      onChange={(e) =>
+                        setPopupDraft({
+                          ...popupDraft,
+                          coupon_code: e.target.value,
+                        })
+                      }
+                      placeholder="e.g. RECON2026"
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Offer Content Fields */}
+              <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Top Badge Text
+                  </label>
+                  <input
+                    type="text"
+                    value={popupDraft.badge_text}
+                    onChange={(e) =>
+                      setPopupDraft({ ...popupDraft, badge_text: e.target.value })
+                    }
+                    placeholder="Limited Launch Offer"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    CTA Button Destination
+                  </label>
+                  <input
+                    type="text"
+                    value={popupDraft.cta_link}
+                    onChange={(e) =>
+                      setPopupDraft({ ...popupDraft, cta_link: e.target.value })
+                    }
+                    placeholder="/register or #pricing"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Popup Card Headline *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={popupDraft.title}
+                    onChange={(e) =>
+                      setPopupDraft({ ...popupDraft, title: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Subtitle / Description
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={popupDraft.subtitle}
+                    onChange={(e) =>
+                      setPopupDraft({ ...popupDraft, subtitle: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Offer Highlight Text
+                  </label>
+                  <input
+                    type="text"
+                    value={popupDraft.offer_highlight}
+                    onChange={(e) =>
+                      setPopupDraft({
+                        ...popupDraft,
+                        offer_highlight: e.target.value,
+                      })
+                    }
+                    placeholder="e.g. Save ₹1,000 on Annual Managed Plan + Free Counter QR Standee!"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Offer Benefits List (One per line)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={popupDraft.highlights}
+                    onChange={(e) =>
+                      setPopupDraft({
+                        ...popupDraft,
+                        highlights: e.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Primary Button Label *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={popupDraft.cta_label}
+                      onChange={(e) =>
+                        setPopupDraft({
+                          ...popupDraft,
+                          cta_label: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Dismiss Button Label
+                    </label>
+                    <input
+                      type="text"
+                      value={popupDraft.dismiss_label}
+                      onChange={(e) =>
+                        setPopupDraft({
+                          ...popupDraft,
+                          dismiss_label: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setPopupDraft(DEFAULT_POPUP_CONFIG)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Reset Default Copy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPopup}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {savingPopup ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  <span>Save Popup &amp; Publish Offer</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Live Popup Card Style Preview */}
+            <div className="space-y-3 rounded-3xl border border-slate-200 bg-slate-100/90 p-5 shadow-xs lg:col-span-5 sm:p-6">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                  <Sparkles className="h-4 w-4 text-emerald-700" />
+                  <span>Live Card Preview</span>
+                </span>
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
+                  {popupDraft.layout_style.replace(/_/g, " ")} •{" "}
+                  {popupDraft.is_enabled ? "Active" : "Hidden"}
+                </span>
+              </div>
+
+              <div className="flex min-h-[420px] items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-gradient-to-br from-slate-200/70 to-emerald-50/70 p-4">
+                <RegistrationOfferPopupCard popup={popupDraft} previewMode />
+              </div>
+            </div>
           </section>
         )}
       </main>

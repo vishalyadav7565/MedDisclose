@@ -686,3 +686,36 @@ class MedDiscloseBackendTests(APITestCase):
         pub_pricing_after = self.client.get("/api/public/pricing/")
         self.assertEqual(pub_pricing_after.data["self_update_annual_price"], 5499)
         self.assertEqual(pub_pricing_after.data["managed_annual_price"], 10999)
+
+        # Registration popup & offer style config (public GET + platform PATCH)
+        pub_popup = self.client.get("/api/public/popup/")
+        self.assertEqual(pub_popup.status_code, status.HTTP_200_OK)
+        self.assertTrue(pub_popup.data["is_enabled"])
+        self.assertEqual(pub_popup.data["popup_version"], 1)
+
+        patch_popup = self.client.patch(
+            "/api/platform/popup/",
+            {
+                "title": "Diwali Special Pharmacy Registration Offer",
+                "offer_highlight": "Flat ₹1,000 Off on Auto Managed Plan!",
+                "coupon_code": "DIWALI1000",
+                "theme_style": "gold",
+                "layout_style": "corner_card",
+                "card_radius": "pill_soft",
+                "delay_seconds": 3,
+                "show_frequency": "once_per_update",
+            },
+            format="json",
+        )
+        self.assertEqual(patch_popup.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_popup.data["popup_version"], 2)
+        self.assertEqual(patch_popup.data["theme_style"], "gold")
+        self.assertEqual(patch_popup.data["layout_style"], "corner_card")
+        self.assertEqual(patch_popup.data["coupon_code"], "DIWALI1000")
+
+        pub_popup_after = self.client.get("/api/public/popup/")
+        self.assertEqual(pub_popup_after.data["popup_version"], 2)
+        self.assertEqual(
+            pub_popup_after.data["offer_highlight"],
+            "Flat ₹1,000 Off on Auto Managed Plan!",
+        )

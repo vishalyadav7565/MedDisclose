@@ -449,3 +449,109 @@ class PlatformSettings(models.Model):
     def __str__(self) -> str:
         return f"Pricing (Self ₹{self.self_update_annual_price} / Managed ₹{self.managed_annual_price})"
 
+
+class RegistrationPopupConfig(models.Model):
+    """Singleton registration recommendation & offer popup card controlled by ReconMart Admin."""
+
+    class ThemeStyle(models.TextChoices):
+        EMERALD = "emerald", "Healthcare Emerald"
+        GOLD = "gold", "Festive Gold Offer"
+        ROYAL = "royal", "Clinical Royal Blue"
+        ROSE = "rose", "Flash Offer Rose"
+        DARK = "dark", "Dark Executive Slate"
+
+    class LayoutStyle(models.TextChoices):
+        CENTER_MODAL = "center_modal", "Centered Offer Card"
+        CORNER_CARD = "corner_card", "Bottom-Right Floating Card"
+        TOP_SPOTLIGHT = "top_spotlight", "Top Spotlight Card"
+
+    class CardRadius(models.TextChoices):
+        ROUNDED = "rounded", "Smooth Rounded"
+        PILL_SOFT = "pill_soft", "Extra Soft 3XL"
+        SHARP = "sharp", "Crisp Classic"
+
+    class ShowFrequency(models.TextChoices):
+        ONCE_PER_SESSION = "once_per_session", "Once Per Session"
+        ONCE_PER_UPDATE = "once_per_update", "Until Admin Changes Popup"
+        ALWAYS = "always", "Every Page Visit"
+
+    is_enabled = models.BooleanField(default=True)
+    badge_text = models.CharField(
+        max_length=80,
+        default="Limited Launch Offer",
+    )
+    title = models.CharField(
+        max_length=160,
+        default="Register Your Pharmacy & Go Live with UPFSDA QR!",
+    )
+    subtitle = models.CharField(
+        max_length=255,
+        default="Launch your verified medicine price transparency & Counter QR standee portal in under 2 minutes.",
+    )
+    offer_highlight = models.CharField(
+        max_length=180,
+        default="Special Offer: 7-Day Free Trial + Priority Onboarding Support Included",
+    )
+    coupon_code = models.CharField(
+        max_length=40,
+        blank=True,
+        default="RECON2026",
+    )
+    highlights = models.TextField(
+        blank=True,
+        default=(
+            "Instant UPFSDA Counter QR Code & Printable Standee\n"
+            "Self-Update & Auto-Managed Annual Plans Available\n"
+            "Verified Pharmacist Photo & Dual License Display"
+        ),
+    )
+    cta_label = models.CharField(
+        max_length=60,
+        default="Register Store Now",
+    )
+    cta_link = models.CharField(
+        max_length=200,
+        default="/register",
+    )
+    dismiss_label = models.CharField(
+        max_length=60,
+        default="Maybe Later",
+    )
+    theme_style = models.CharField(
+        max_length=30,
+        choices=ThemeStyle.choices,
+        default=ThemeStyle.EMERALD,
+    )
+    layout_style = models.CharField(
+        max_length=30,
+        choices=LayoutStyle.choices,
+        default=LayoutStyle.CENTER_MODAL,
+    )
+    card_radius = models.CharField(
+        max_length=20,
+        choices=CardRadius.choices,
+        default=CardRadius.ROUNDED,
+    )
+    delay_seconds = models.PositiveSmallIntegerField(default=1)
+    show_frequency = models.CharField(
+        max_length=30,
+        choices=ShowFrequency.choices,
+        default=ShowFrequency.ONCE_PER_SESSION,
+    )
+    popup_version = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Registration Popup & Offer"
+        verbose_name_plural = "Registration Popup & Offers"
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self) -> str:
+        state = "ON" if self.is_enabled else "OFF"
+        return f"Popup ({state}, v{self.popup_version}): {self.title[:40]}"
+
+
