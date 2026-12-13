@@ -284,7 +284,7 @@ class PublicPharmacyDirectoryView(generics.ListAPIView):
 
 def _blocked_store_response(pharmacy: Pharmacy) -> Response:
     settings_obj = PlatformSettings.get_solo()
-    return Response(
+    resp = Response(
         {
             "detail": (
                 "This store has been blocked by ReconMart Admin. "
@@ -302,6 +302,8 @@ def _blocked_store_response(pharmacy: Pharmacy) -> Response:
         },
         status=status.HTTP_403_FORBIDDEN,
     )
+    resp["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return resp
 
 
 class PublicStoreDetailView(APIView):
@@ -319,7 +321,9 @@ class PublicStoreDetailView(APIView):
         serializer = PharmacyPublicDetailSerializer(
             pharmacy, context={"request": request}
         )
-        return Response(serializer.data)
+        resp = Response(serializer.data)
+        resp["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        return resp
 
 
 class PublicStoreMedicinesView(generics.ListAPIView):

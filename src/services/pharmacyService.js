@@ -308,9 +308,12 @@ export async function fetchPublicStoreBySlug(rawSlug) {
 
   if (isDjangoApiConfigured) {
     try {
-      const storePayload = await djangoFetch(`/api/public/store/${cleanSlug}/`);
+      const storePayload = await djangoFetch(`/api/public/store/${cleanSlug}/`, {
+        cache: "no-store",
+      });
       const medsPayload = await djangoFetch(
-        `/api/public/store/${cleanSlug}/medicines/?page_size=500`
+        `/api/public/store/${cleanSlug}/medicines/?page_size=500`,
+        { cache: "no-store" }
       );
       const medRows = Array.isArray(medsPayload)
         ? medsPayload
