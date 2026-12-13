@@ -138,9 +138,17 @@ export function PublicStorePage() {
             {error ||
               `No registered pharmacy found for store code "${slug}". Please verify the QR code URL.`}
           </p>
+          <div className="mt-4">
+            <BlockedSupportBox
+              compact
+              slug={slug}
+              title="Need Help with This QR Code?"
+              description="If this store QR code is not opening or needs assistance, contact ReconMart Support Team."
+            />
+          </div>
           <Link
             to="/"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-800"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-800"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Back to Portal Home</span>

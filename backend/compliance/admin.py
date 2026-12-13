@@ -8,6 +8,7 @@ from .models import (
     PlatformSettings,
     RegistrationPopupConfig,
     StockUpdateLog,
+    SupportRequest,
 )
 
 
@@ -131,3 +132,18 @@ class RegistrationPopupConfigAdmin(admin.ModelAdmin):
         "popup_version",
         "updated_at",
     )
+
+
+@admin.register(SupportRequest)
+class SupportRequestAdmin(admin.ModelAdmin):
+    list_display = (
+        "store_slug",
+        "store_name",
+        "contact_name",
+        "contact_phone",
+        "status",
+        "created_at",
+    )
+    list_filter = ("status", "created_at")
+    search_fields = ("store_slug", "store_name", "contact_name", "contact_phone", "message")
+    readonly_fields = ("created_at", "updated_at")

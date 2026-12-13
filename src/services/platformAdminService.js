@@ -271,3 +271,52 @@ export async function sendPlatformPharmacyEmail(pharmacyId, email = "") {
     body: email ? { email } : {},
   });
 }
+
+export async function submitPublicSupportRequest(payload) {
+  if (!isDjangoApiConfigured) {
+    return {
+      detail:
+        "Support message recorded (demo preview). Email support@reconmart.in for live assistance.",
+      ticket: { id: Date.now(), ...payload, status: "OPEN" },
+    };
+  }
+  return djangoFetch("/api/public/support-request/", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function fetchPlatformSupportRequests(statusFilter = "all") {
+  if (!isDjangoApiConfigured) {
+    return [];
+  }
+  const suffix =
+    statusFilter && statusFilter !== "all"
+      ? `?status=${encodeURIComponent(statusFilter)}`
+      : "";
+  const data = await djangoFetch(`/api/platform/support-requests/${suffix}`, {
+    auth: true,
+  });
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+export async function updatePlatformSupportRequest(ticketId, patch) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to update support requests.");
+  }
+  return djangoFetch(`/api/platform/support-requests/${ticketId}/`, {
+    method: "PATCH",
+    auth: true,
+    body: patch,
+  });
+}
+
+export async function deletePlatformSupportRequest(ticketId) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to delete support requests.");
+  }
+  return djangoFetch(`/api/platform/support-requests/${ticketId}/`, {
+    method: "DELETE",
+    auth: true,
+  });
+}

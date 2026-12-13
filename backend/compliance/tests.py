@@ -733,3 +733,41 @@ class MedDiscloseBackendTests(APITestCase):
             pub_popup_after.data["offer_highlight"],
             "Flat ₹1,000 Off on Auto Managed Plan!",
         )
+
+        # Public support request submission (anonymous visitor on blocked QR) + admin management
+        self.client.credentials()  # anonymous visitor
+        sup_resp = self.client.post(
+            "/api/public/support-request/",
+            {
+                "store_slug": "DEMOMEDICALSTORE",
+                "contact_name": "Ramesh Gupta",
+                "contact_phone": "9876543210",
+                "message": "QR code showing blocked, please help reactivate.",
+            },
+            format="json",
+        )
+        self.assertEqual(sup_resp.status_code, status.HTTP_201_CREATED)
+        ticket_id = sup_resp.data["ticket"]["id"]
+        self.assertEqual(sup_resp.data["ticket"]["store_slug"], "DEMOMEDICALSTORE")
+        self.assertEqual(sup_resp.data["ticket"]["status"], "OPEN")
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
+        )
+        tickets_list = self.client.get("/api/platform/support-requests/")
+        self.assertEqual(tickets_list.status_code, status.HTTP_200_OK)
+        ticket_rows = (
+            tickets_list.data["results"]
+            if isinstance(tickets_list.data, dict)
+            else tickets_list.data
+        )
+        self.assertEqual(len(ticket_rows), 1)
+        self.assertEqual(ticket_rows[0]["contact_name"], "Ramesh Gupta")
+
+        resolve_resp = self.client.patch(
+            f"/api/platform/support-requests/{ticket_id}/",
+            {"status": "RESOLVED", "admin_note": "Verified & unblocked"},
+            format="json",
+        )
+        self.assertEqual(resolve_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resolve_resp.data["status"], "RESOLVED")

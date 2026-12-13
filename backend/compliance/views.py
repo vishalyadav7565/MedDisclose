@@ -27,6 +27,7 @@ from .models import (
     PlatformSettings,
     RegistrationPopupConfig,
     StockUpdateLog,
+    SupportRequest,
 )
 from .permissions import IsPharmacyOwner, IsPlatformAdmin
 from .serializers import (
@@ -41,6 +42,7 @@ from .serializers import (
     RegisterPharmacySerializer,
     RegistrationPopupSerializer,
     StockUpdateLogSerializer,
+    SupportRequestSerializer,
 )
 
 HEADER_ALIASES = {
@@ -934,6 +936,9 @@ class PlatformOverviewView(APIView):
         )[:25]
         pricing = PlatformSettings.get_solo()
         popup = RegistrationPopupConfig.get_solo()
+        open_support_requests = SupportRequest.objects.filter(
+            status=SupportRequest.Status.OPEN
+        ).count()
 
         return Response(
             {
@@ -947,6 +952,7 @@ class PlatformOverviewView(APIView):
                 "total_medicines": total_medicines,
                 "in_stock_medicines": in_stock_medicines,
                 "out_of_stock_medicines": out_of_stock_medicines,
+                "open_support_requests": open_support_requests,
                 "plan_breakdown": plan_breakdown,
                 "pricing": PlatformPricingSerializer(pricing).data,
                 "popup": RegistrationPopupSerializer(popup).data,
@@ -1195,3 +1201,94 @@ class PlatformPopupAdminView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class PublicSupportRequestView(APIView):
+    """POST /api/public/support-request/ — Submit a support/unblock inquiry from a blocked QR screen."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = SupportRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        slug = (serializer.validated_data.get("store_slug") or "").strip()
+        pharmacy = Pharmacy.objects.filter(slug__iexact=slug).first() if slug else None
+        store_name = (
+            serializer.validated_data.get("store_name")
+            or (pharmacy.name if pharmacy else "")
+        ).strip()
+
+        ticket = serializer.save(
+            pharmacy=pharmacy,
+            store_slug=pharmacy.slug if pharmacy else slug,
+            store_name=store_name,
+            status=SupportRequest.Status.OPEN,
+        )
+
+        # Best-effort email notification to ReconMart support inbox
+        try:
+            support_email = (
+                PlatformSettings.get_solo().support_email or "support@reconmart.in"
+            ).strip()
+            if support_email and getattr(settings, "EMAIL_HOST", ""):
+                subject = f"[ReconMart Support #{ticket.id}] Blocked QR Inquiry — {ticket.store_name or ticket.store_slug or 'General'}"
+                body = (
+                    f"Support Request #{ticket.id}\n"
+                    f"Store: {ticket.store_name or '-'} ({ticket.store_slug or '-'})\n"
+                    f"From: {ticket.contact_name}\n"
+                    f"Phone: {ticket.contact_phone}\n"
+                    f"Email: {ticket.contact_email or '-'}\n\n"
+                    f"Message:\n{ticket.message}\n"
+                )
+                EmailMultiAlternatives(
+                    subject=subject,
+                    body=body,
+                    from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@reconmart.in"),
+                    to=[support_email],
+                ).send(fail_silently=True)
+        except Exception:
+            pass
+
+        return Response(
+            {
+                "detail": f"Support request #{ticket.id} sent! ReconMart Support Team will contact you shortly.",
+                "ticket": SupportRequestSerializer(ticket).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PlatformSupportRequestListView(generics.ListAPIView):
+    """GET /api/platform/support-requests/ — List incoming blocked QR / support inquiries."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+    serializer_class = SupportRequestSerializer
+
+    def get_queryset(self):
+        qs = SupportRequest.objects.select_related("pharmacy").all()
+        status_filter = (self.request.query_params.get("status") or "").strip().upper()
+        if status_filter in (SupportRequest.Status.OPEN, SupportRequest.Status.RESOLVED):
+            qs = qs.filter(status=status_filter)
+        return qs
+
+
+class PlatformSupportRequestDetailView(APIView):
+    """PATCH / DELETE /api/platform/support-requests/<id>/ — Resolve or remove a support inquiry."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def patch(self, request, pk):
+        ticket = get_object_or_404(SupportRequest.objects.select_related("pharmacy"), pk=pk)
+        next_status = (request.data.get("status") or "").strip().upper()
+        if next_status in (SupportRequest.Status.OPEN, SupportRequest.Status.RESOLVED):
+            ticket.status = next_status
+        if "admin_note" in request.data:
+            ticket.admin_note = str(request.data.get("admin_note") or "").strip()[:255]
+        ticket.save(update_fields=["status", "admin_note", "updated_at"])
+        return Response(SupportRequestSerializer(ticket).data, status=status.HTTP_200_OK)
+
+    def delete(self, request, pk):
+        ticket = get_object_or_404(SupportRequest, pk=pk)
+        ticket.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

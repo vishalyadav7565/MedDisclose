@@ -11,6 +11,7 @@ from .models import (
     PlatformSettings,
     RegistrationPopupConfig,
     StockUpdateLog,
+    SupportRequest,
     build_clean_slug,
 )
 
@@ -821,3 +822,53 @@ class RegistrationPopupSerializer(serializers.ModelSerializer):
         instance.popup_version = (instance.popup_version or 1) + 1
         instance.save()
         return instance
+
+
+class SupportRequestSerializer(serializers.ModelSerializer):
+    pharmacy_id = serializers.IntegerField(source="pharmacy.id", read_only=True, allow_null=True)
+    pharmacy_is_active = serializers.BooleanField(
+        source="pharmacy.is_active", read_only=True, allow_null=True
+    )
+
+    class Meta:
+        model = SupportRequest
+        fields = [
+            "id",
+            "pharmacy_id",
+            "pharmacy_is_active",
+            "store_slug",
+            "store_name",
+            "contact_name",
+            "contact_phone",
+            "contact_email",
+            "message",
+            "status",
+            "admin_note",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "pharmacy_id",
+            "pharmacy_is_active",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_contact_name(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Please enter your name.")
+        return cleaned
+
+    def validate_contact_phone(self, value):
+        cleaned = (value or "").strip()
+        if len(cleaned) < 6:
+            raise serializers.ValidationError("Please enter a valid mobile/phone number.")
+        return cleaned
+
+    def validate_message(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Please write a short message for support.")
+        return cleaned

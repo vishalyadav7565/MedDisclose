@@ -569,3 +569,41 @@ class RegistrationPopupConfig(models.Model):
         return f"Popup ({state}, v{self.popup_version}): {self.title[:40]}"
 
 
+class SupportRequest(models.Model):
+    """Support / unblock inquiry submitted when a visitor or owner scans a blocked QR."""
+
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Open"
+        RESOLVED = "RESOLVED", "Resolved"
+
+    pharmacy = models.ForeignKey(
+        Pharmacy,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="support_requests",
+    )
+    store_slug = models.CharField(max_length=80, blank=True, default="", db_index=True)
+    store_name = models.CharField(max_length=255, blank=True, default="")
+    contact_name = models.CharField(max_length=120)
+    contact_phone = models.CharField(max_length=40)
+    contact_email = models.EmailField(blank=True, default="")
+    message = models.TextField()
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.OPEN,
+        db_index=True,
+    )
+    admin_note = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"[{self.status}] {self.store_slug or 'GENERAL'} — {self.contact_name} ({self.contact_phone})"
+
+
+

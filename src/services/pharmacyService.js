@@ -6,7 +6,7 @@ export function normalizeSlug(raw) {
   return String(raw || "")
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, "")
-    .slice(0, 40);
+    .slice(0, 80);
 }
 
 function mapDjangoMedicine(med) {
