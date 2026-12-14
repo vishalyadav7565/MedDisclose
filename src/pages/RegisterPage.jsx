@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   FileCheck2,
   Loader2,
+  MailCheck,
   MapPin,
   Shield,
   Upload,
@@ -19,6 +20,8 @@ import {
   createStoreProfile,
   normalizeSlug,
   registerPharmacyWithDjango,
+  sendRegistrationEmailOtp,
+  verifyRegistrationEmailOtp,
 } from "../services/pharmacyService";
 import { lookupIndianPincode } from "../services/pincodeService";
 import {
@@ -42,8 +45,17 @@ export function RegisterPage() {
     setDjangoSession,
   } = useAuth();
 
-  // 1. Account State
+  // 1. Account & Email OTP State
   const [email, setEmail] = useState("");
+  const [otpInput, setOtpInput] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpMessage, setOtpMessage] = useState("");
+  const [otpError, setOtpError] = useState("");
+  const [devOtpHint, setDevOtpHint] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -138,6 +150,14 @@ export function RegisterPage() {
   }, [hospitalLogoFile]);
 
   useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const timer = setInterval(() => {
+      setOtpCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpCooldown]);
+
+  useEffect(() => {
     if (!pharmacistPhotoFile) {
       setPharmacistPhotoPreview("");
       return undefined;
@@ -193,7 +213,7 @@ export function RegisterPage() {
     };
   }, [pincode]);
 
-  if (!loading && user && !emailConfirmSent) {
+  if (!loading && user && !emailConfirmSent && !emailVerified) {
     return <Navigate to="/admin" replace />;
   }
 
@@ -204,12 +224,89 @@ export function RegisterPage() {
     }
   };
 
+  const handleEmailChange = (val) => {
+    setEmail(val);
+    setOtpError("");
+    if (emailVerified || otpSent) {
+      setEmailVerified(false);
+      setOtpSent(false);
+      setOtpInput("");
+      setOtpMessage("");
+      setDevOtpHint("");
+    }
+  };
+
+  const handleSendOtp = async () => {
+    setError("");
+    setOtpError("");
+    setOtpMessage("");
+    setDevOtpHint("");
+
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      const msg = "Please enter a valid email address before requesting an OTP.";
+      setOtpError(msg);
+      setError(msg);
+      return;
+    }
+
+    setOtpSending(true);
+    try {
+      const res = await sendRegistrationEmailOtp(trimmed);
+      setOtpSent(true);
+      setOtpCooldown(60);
+      setOtpMessage(res?.detail || `6-digit OTP sent to ${trimmed}.`);
+      if (res?.dev_otp) {
+        setDevOtpHint(res.dev_otp);
+      }
+    } catch (err) {
+      const msg = err?.message || "Could not send verification OTP.";
+      setOtpError(msg);
+      setError(msg);
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    setError("");
+    setOtpError("");
+    setOtpMessage("");
+
+    if (!otpInput.trim() || otpInput.trim().length !== 6) {
+      const msg = "Enter the 6-digit OTP sent to your email.";
+      setOtpError(msg);
+      setError(msg);
+      return;
+    }
+
+    setOtpVerifying(true);
+    try {
+      await verifyRegistrationEmailOtp(email.trim(), otpInput.trim());
+      setEmailVerified(true);
+      setOtpMessage("Email verified successfully!");
+      setDevOtpHint("");
+    } catch (err) {
+      const msg = err?.message || "Invalid or expired OTP.";
+      setOtpError(msg);
+      setError(msg);
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
     if (!email.trim() || !email.includes("@")) {
       setError("Please enter a valid owner email address.");
+      return;
+    }
+    if (!emailVerified) {
+      setError(
+        "Email OTP verification is required. Please verify your email OTP first."
+      );
       return;
     }
     if (!licenseDocumentFile) {
@@ -255,6 +352,7 @@ export function RegisterPage() {
       if (authMode === "django") {
         const authRes = await registerPharmacyWithDjango({
           email,
+          emailOtp: otpInput,
           password,
           pharmacyName,
           slug: cleanSlug,
@@ -442,21 +540,92 @@ export function RegisterPage() {
             {/* 1. Store Owner Account */}
             <fieldset className="space-y-4">
               <legend className="text-xs font-extrabold uppercase tracking-wider text-emerald-900">
-                1. Owner Email &amp; Password
+                1. Owner Email Verification &amp; Password
               </legend>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700">
-                  Owner Email Address *
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="owner@pharmacy.in"
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-                />
+              <div className="space-y-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+                  <div className="flex-1">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Owner Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => handleEmailChange(e.target.value)}
+                      placeholder="owner@pharmacy.in"
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={otpSending || otpCooldown > 0 || emailVerified}
+                    onClick={handleSendOtp}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-2xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {otpSending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <MailCheck className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {emailVerified
+                        ? "Email Verified"
+                        : otpCooldown > 0
+                        ? `Resend (${otpCooldown}s)`
+                        : otpSent
+                        ? "Resend OTP"
+                        : "Send Email OTP"}
+                    </span>
+                  </button>
+                </div>
+
+                {otpSent && !emailVerified && (
+                  <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otpInput}
+                      onChange={(e) =>
+                        setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                      placeholder="Enter 6-digit OTP *"
+                      className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 font-mono text-sm font-bold tracking-widest text-slate-900 focus:border-emerald-600 focus:outline-none sm:w-52"
+                    />
+                    <button
+                      type="button"
+                      disabled={otpVerifying || otpInput.length !== 6}
+                      onClick={handleVerifyOtp}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-60"
+                    >
+                      {otpVerifying && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      <span>Verify OTP</span>
+                    </button>
+                  </div>
+                )}
+
+                {otpError && (
+                  <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800">
+                    {otpError}
+                  </p>
+                )}
+
+                {otpMessage && (
+                  <p className="text-xs font-semibold text-emerald-800">
+                    {otpMessage}
+                  </p>
+                )}
+
+                {devOtpHint && (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 font-mono text-[11px] font-bold text-amber-900">
+                    Dev Console OTP: {devOtpHint}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

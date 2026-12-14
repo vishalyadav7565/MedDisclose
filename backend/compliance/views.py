@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import re
+import secrets
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
@@ -22,6 +23,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import (
+    EmailOTP,
     MedicineStock,
     Pharmacy,
     PlatformSettings,
@@ -41,8 +43,10 @@ from .serializers import (
     PlatformStockLogSerializer,
     RegisterPharmacySerializer,
     RegistrationPopupSerializer,
+    SendEmailOTPSerializer,
     StockUpdateLogSerializer,
     SupportRequestSerializer,
+    VerifyEmailOTPSerializer,
 )
 
 HEADER_ALIASES = {
@@ -388,6 +392,116 @@ class PublicStoreMedicinesView(generics.ListAPIView):
 # ---------------------------------------------------------------------------
 # B. Authentication & Onboarding Endpoints
 # ---------------------------------------------------------------------------
+
+
+class SendEmailOTPView(APIView):
+    """POST /api/auth/send-email-otp/ — Send a 6-digit registration OTP to email."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = SendEmailOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+
+        EmailOTP.objects.filter(email__iexact=email, is_consumed=False).update(
+            is_consumed=True
+        )
+
+        code = f"{secrets.randbelow(900000) + 100000}"
+        expiry_minutes = int(getattr(settings, "OTP_EXPIRY_MINUTES", 10))
+        EmailOTP.objects.create(
+            email=email,
+            code=code,
+            expires_at=timezone.now() + timedelta(minutes=expiry_minutes),
+        )
+
+        subject = "ReconMart — Your Pharmacy Registration Verification OTP"
+        text_body = (
+            f"Namaste,\n\n"
+            f"Your 6-digit verification OTP for ReconMart pharmacy registration is: {code}\n\n"
+            f"This OTP is valid for {expiry_minutes} minutes.\n"
+            f"If you did not request this code, you can ignore this email.\n"
+        )
+        html_body = (
+            f"<div style='font-family:Arial,sans-serif;max-width:540px;margin:0 auto;color:#0f172a'>"
+            f"<h2 style='color:#047857;margin-bottom:8px'>ReconMart Email Verification</h2>"
+            f"<p style='font-size:14px;color:#334155'>Use the 6-digit OTP below to verify your pharmacy registration email:</p>"
+            f"<div style='background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:18px;text-align:center;margin:18px 0'>"
+            f"<span style='font-family:monospace;font-size:28px;font-weight:800;letter-spacing:6px;color:#065f46'>{code}</span>"
+            f"</div>"
+            f"<p style='font-size:12px;color:#64748b'>Valid for {expiry_minutes} minutes. Do not share this code with anyone.</p>"
+            f"</div>"
+        )
+
+        try:
+            msg = EmailMultiAlternatives(
+                subject=subject,
+                body=text_body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[email],
+            )
+            msg.attach_alternative(html_body, "text/html")
+            msg.send(fail_silently=False)
+        except Exception as exc:
+            return Response(
+                {"detail": f"Failed to send OTP email: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        payload = {
+            "detail": f"Verification OTP sent to {email}.",
+            "expires_in_seconds": expiry_minutes * 60,
+        }
+        if settings.DEBUG and settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
+            payload["dev_otp"] = code
+
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class VerifyEmailOTPView(APIView):
+    """POST /api/auth/verify-email-otp/ — Verify 6-digit email OTP before submitting registration."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = VerifyEmailOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        otp = serializer.validated_data["otp"]
+
+        record = EmailOTP.objects.filter(
+            email__iexact=email, is_consumed=False
+        ).first()
+        if not record:
+            return Response(
+                {"detail": "No active OTP found for this email. Please request a new OTP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if record.is_expired:
+            return Response(
+                {"detail": "OTP has expired. Please request a new OTP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if record.attempts >= 5:
+            return Response(
+                {"detail": "Too many failed attempts. Please request a new OTP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if record.code != otp:
+            record.attempts += 1
+            record.save(update_fields=["attempts"])
+            return Response(
+                {"detail": "Invalid OTP code."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        record.is_verified = True
+        record.save(update_fields=["is_verified"])
+        return Response(
+            {"detail": "Email verified successfully.", "verified": True},
+            status=status.HTTP_200_OK,
+        )
 
 
 class RegisterPharmacyView(APIView):
@@ -1235,7 +1349,10 @@ class PublicSupportRequestView(APIView):
             support_email = (
                 PlatformSettings.get_solo().support_email or "support@reconmart.in"
             ).strip()
-            if support_email and getattr(settings, "EMAIL_HOST", ""):
+            if support_email and (
+                getattr(settings, "BREVO_API_KEY", "")
+                or getattr(settings, "EMAIL_HOST", "")
+            ):
                 subject = f"[ReconMart Support #{ticket.id}] Blocked QR Inquiry — {ticket.store_name or ticket.store_slug or 'General'}"
                 body = (
                     f"Support Request #{ticket.id}\n"

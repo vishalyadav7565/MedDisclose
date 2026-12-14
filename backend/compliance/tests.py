@@ -1,4 +1,5 @@
 from io import BytesIO
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -66,11 +67,30 @@ class MedDiscloseBackendTests(APITestCase):
     def test_register_login_and_slug_immutability(self):
         email = "sharma@pharmacy.in"
 
-        # 1. Email OTP endpoints should be disabled (404)
+        # 1. Send & verify Email OTP before registration
         otp_resp = self.client.post(
             "/api/auth/send-email-otp/", {"email": email}, format="json"
         )
-        self.assertEqual(otp_resp.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(otp_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+        otp_match = re.search(r"\b(\d{6})\b", mail.outbox[-1].body)
+        self.assertIsNotNone(otp_match)
+        sent_otp = otp_match.group(1)
+
+        bad_verify = self.client.post(
+            "/api/auth/verify-email-otp/",
+            {"email": email, "otp": "000000"},
+            format="json",
+        )
+        self.assertEqual(bad_verify.status_code, status.HTTP_400_BAD_REQUEST)
+
+        verify_resp = self.client.post(
+            "/api/auth/verify-email-otp/",
+            {"email": email, "otp": sent_otp},
+            format="json",
+        )
+        self.assertEqual(verify_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(verify_resp.data["verified"])
 
         # 2. Missing required fields should fail validation
         incomplete = self.client.post(
@@ -84,7 +104,7 @@ class MedDiscloseBackendTests(APITestCase):
         )
         self.assertEqual(incomplete.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # 3. Complete multipart registration directly without OTP
+        # 3. Complete multipart registration with verified OTP
         reg_payload = {
             "email": email,
             "password": "StrongPassword123",
@@ -125,7 +145,7 @@ class MedDiscloseBackendTests(APITestCase):
 
         # Verify QR was auto-generated, pincode/state saved, and welcome email sent with QR + backpanel link
         self.assertTrue(reg_resp.data["welcome_email_sent"])
-        self.assertEqual(len(mail.outbox), 1)  # 1 Welcome portal mail
+        self.assertEqual(len(mail.outbox), 2)  # 1 OTP mail + 1 Welcome portal mail
         welcome_mail = mail.outbox[-1]
         self.assertIn("/admin", welcome_mail.body)
         self.assertIn("/SHARMAMEDICAL/home", welcome_mail.body)
@@ -398,9 +418,9 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(body["htmlContent"], "<p>Code: <b>123456</b></p>")
         self.assertEqual(body["attachment"][0]["name"], "qr.png")
 
-    def test_register_pharmacy_without_otp(self):
+    def test_register_pharmacy_requires_otp_and_supports_inline_otp(self):
         payload = {
-            "email": "nootp@sharmamedical.in",
+            "email": "inlineotp@sharmamedical.in",
             "password": "StrongPassword123",
             "name": "Direct Medical Store",
             "slug": "DIRECTMEDICAL",
@@ -424,6 +444,30 @@ class MedDiscloseBackendTests(APITestCase):
             "store_logo": self._make_test_image("store_logo.png"),
             "hospital_logo": self._make_test_image("hospital_logo.png"),
         }
+        # Without OTP -> must be rejected
+        no_otp_resp = self.client.post(
+            "/api/auth/register-pharmacy/", payload, format="multipart"
+        )
+        self.assertEqual(no_otp_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("email_otp", no_otp_resp.data)
+
+        # Request OTP and submit it inline during registration
+        otp_resp = self.client.post(
+            "/api/auth/send-email-otp/",
+            {"email": "inlineotp@sharmamedical.in"},
+            format="json",
+        )
+        self.assertEqual(otp_resp.status_code, status.HTTP_200_OK)
+        inline_match = re.search(r"\b(\d{6})\b", mail.outbox[-1].body)
+        self.assertIsNotNone(inline_match)
+        payload["email_otp"] = inline_match.group(1)
+        payload["license_document"] = SimpleUploadedFile(
+            "drug_license.pdf", b"%PDF-1.4 direct license", content_type="application/pdf"
+        )
+        payload["pharmacist_photo"] = self._make_test_image("ritu.png")
+        payload["store_logo"] = self._make_test_image("store_logo.png")
+        payload["hospital_logo"] = self._make_test_image("hospital_logo.png")
+
         resp = self.client.post("/api/auth/register-pharmacy/", payload, format="multipart")
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertIn("access", resp.data)

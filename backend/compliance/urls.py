@@ -28,6 +28,8 @@ from .views import (
     PublicStoreMedicinesView,
     PublicSupportRequestView,
     RegisterPharmacyView,
+    SendEmailOTPView,
+    VerifyEmailOTPView,
 )
 
 urlpatterns = [
@@ -64,6 +66,16 @@ urlpatterns = [
         name="public-store-medicines",
     ),
     # Auth & onboarding
+    path(
+        "auth/send-email-otp/",
+        SendEmailOTPView.as_view(),
+        name="send-email-otp",
+    ),
+    path(
+        "auth/verify-email-otp/",
+        VerifyEmailOTPView.as_view(),
+        name="verify-email-otp",
+    ),
     path(
         "auth/register-pharmacy/",
         RegisterPharmacyView.as_view(),
