@@ -8,7 +8,12 @@ export const MEDICINE_CATEGORIES = [
   "Vitamins & Care",
 ];
 
-export const PUBLIC_DOMAIN_BASE = "https://reconmart.up.railway.app";
+export const PUBLIC_DOMAIN_BASE = (
+  import.meta.env.VITE_PUBLIC_SITE_URL?.trim() ||
+  (typeof window !== "undefined" && window.location?.origin
+    ? window.location.origin
+    : "https://reconmart.com")
+).replace(/\/+$/, "");
 
 export const INITIAL_STORES = [
   {

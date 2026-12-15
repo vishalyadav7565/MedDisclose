@@ -3,6 +3,7 @@ import csv
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
+import os
 import re
 import secrets
 
@@ -159,12 +160,20 @@ def _issue_tokens_for_user(user) -> dict:
     }
 
 
-def _send_pharmacy_portal_email(pharmacy: Pharmacy, recipient_email: str = "") -> bool:
+def _send_pharmacy_portal_email(
+    pharmacy: Pharmacy, recipient_email: str = "", request=None
+) -> bool:
     target_email = (recipient_email or pharmacy.email or pharmacy.owner.email or "").strip()
     if not target_email:
         return False
 
-    frontend_base = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+    explicit_frontend = os.getenv("FRONTEND_URL", "").strip()
+    if explicit_frontend:
+        frontend_base = explicit_frontend.rstrip("/")
+    elif request is not None and request.get_host() not in ("testserver",):
+        frontend_base = request.build_absolute_uri("/").rstrip("/")
+    else:
+        frontend_base = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
     public_url = f"{frontend_base}/{pharmacy.slug}/home"
     backpanel_url = f"{frontend_base}/admin"
     login_url = f"{frontend_base}/login"
@@ -517,7 +526,7 @@ class RegisterPharmacyView(APIView):
 
         welcome_email_sent = False
         try:
-            welcome_email_sent = _send_pharmacy_portal_email(pharmacy)
+            welcome_email_sent = _send_pharmacy_portal_email(pharmacy, request=request)
         except Exception:
             welcome_email_sent = False
 
@@ -992,7 +1001,9 @@ class AdminSendPortalEmailView(APIView):
             pharmacy.save(update_fields=["qr_code", "updated_at"])
 
         try:
-            _send_pharmacy_portal_email(pharmacy, recipient_email=target_email)
+            _send_pharmacy_portal_email(
+                pharmacy, recipient_email=target_email, request=request
+            )
         except Exception as exc:
             return Response(
                 {"detail": f"SMTP email delivery failed: {exc}"},
@@ -1243,7 +1254,9 @@ class PlatformPharmacySendEmailView(APIView):
             pharmacy.save(update_fields=["qr_code", "updated_at"])
 
         try:
-            _send_pharmacy_portal_email(pharmacy, recipient_email=target_email)
+            _send_pharmacy_portal_email(
+                pharmacy, recipient_email=target_email, request=request
+            )
         except Exception as exc:
             return Response(
                 {"detail": f"SMTP email delivery failed: {exc}"},

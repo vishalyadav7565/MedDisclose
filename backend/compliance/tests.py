@@ -815,3 +815,17 @@ class MedDiscloseBackendTests(APITestCase):
         )
         self.assertEqual(resolve_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resolve_resp.data["status"], "RESOLVED")
+
+    def test_custom_domain_and_railway_hosts_configured(self):
+        from django.conf import settings as django_settings
+
+        for host in ("reconmart.com", "www.reconmart.com", "reconmart.up.railway.app"):
+            self.assertIn(host, django_settings.ALLOWED_HOSTS)
+
+        for origin in (
+            "https://reconmart.com",
+            "https://www.reconmart.com",
+            "https://reconmart.up.railway.app",
+        ):
+            self.assertIn(origin, django_settings.CSRF_TRUSTED_ORIGINS)
+            self.assertIn(origin, django_settings.CORS_ALLOWED_ORIGINS)

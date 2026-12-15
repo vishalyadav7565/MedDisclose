@@ -9,39 +9,49 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get(
+SECRET_KEY = os.getenv(
     "DJANGO_SECRET_KEY",
     "django-insecure-meddisclose-up-dev-key-change-in-production",
 )
 
-RAILWAY_PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
+RAILWAY_PUBLIC_DOMAIN = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+CUSTOM_DOMAIN = os.getenv("CUSTOM_DOMAIN", "").strip()
 
-DEBUG = os.environ.get(
+DEBUG = os.getenv(
     "DJANGO_DEBUG",
-    "False" if RAILWAY_PUBLIC_DOMAIN else "True",
+    "False" if (RAILWAY_PUBLIC_DOMAIN or CUSTOM_DOMAIN or os.getenv("RAILWAY_ENVIRONMENT")) else "True",
 ).lower() in ("1", "true", "yes")
 
+_raw_allowed_hosts = os.getenv("ALLOWED_HOSTS") or os.getenv("DJANGO_ALLOWED_HOSTS") or ""
 ALLOWED_HOSTS = [
     h.strip()
-    for h in os.environ.get(
-        "DJANGO_ALLOWED_HOSTS",
-        "localhost,127.0.0.1,reconmart.up.railway.app,.up.railway.app",
+    for h in (
+        _raw_allowed_hosts
+        or "localhost,127.0.0.1,reconmart.com,www.reconmart.com,reconmart.up.railway.app,.up.railway.app"
     ).split(",")
     if h.strip()
 ]
-if RAILWAY_PUBLIC_DOMAIN and RAILWAY_PUBLIC_DOMAIN not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(RAILWAY_PUBLIC_DOMAIN)
-if RAILWAY_PUBLIC_DOMAIN or os.environ.get("RAILWAY_ENVIRONMENT"):
-    for _railway_host in ("reconmart.up.railway.app", ".up.railway.app"):
-        if _railway_host not in ALLOWED_HOSTS:
-            ALLOWED_HOSTS.append(_railway_host)
+for _required_host in (
+    "reconmart.com",
+    "www.reconmart.com",
+    "reconmart.up.railway.app",
+    ".up.railway.app",
+    RAILWAY_PUBLIC_DOMAIN,
+    CUSTOM_DOMAIN,
+):
+    if _required_host and _required_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_required_host)
 
 _default_frontend_url = (
-    f"https://{RAILWAY_PUBLIC_DOMAIN}"
-    if RAILWAY_PUBLIC_DOMAIN
-    else "http://localhost:5173"
+    f"https://{CUSTOM_DOMAIN}"
+    if CUSTOM_DOMAIN
+    else (
+        f"https://{RAILWAY_PUBLIC_DOMAIN}"
+        if RAILWAY_PUBLIC_DOMAIN
+        else "http://localhost:5173"
+    )
 )
-FRONTEND_URL = os.environ.get("FRONTEND_URL", _default_frontend_url).rstrip("/")
+FRONTEND_URL = os.getenv("FRONTEND_URL", _default_frontend_url).rstrip("/")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -174,23 +184,30 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # CORS Configuration
+_default_cors_origins = (
+    "http://localhost:5173,http://127.0.0.1:5173,"
+    "https://reconmart.com,https://www.reconmart.com,"
+    "https://reconmart.up.railway.app"
+)
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
-    for origin in os.environ.get(
-        "CORS_ALLOWED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173,https://reconmart.up.railway.app",
-    ).split(",")
+    for origin in (os.getenv("CORS_ALLOWED_ORIGINS") or _default_cors_origins).split(",")
     if origin.strip()
 ]
-if FRONTEND_URL and FRONTEND_URL not in CORS_ALLOWED_ORIGINS:
-    CORS_ALLOWED_ORIGINS.append(FRONTEND_URL)
-if RAILWAY_PUBLIC_DOMAIN or os.environ.get("RAILWAY_ENVIRONMENT"):
-    if "https://reconmart.up.railway.app" not in CORS_ALLOWED_ORIGINS:
-        CORS_ALLOWED_ORIGINS.append("https://reconmart.up.railway.app")
+for _cors_origin in (
+    "https://reconmart.com",
+    "https://www.reconmart.com",
+    "https://reconmart.up.railway.app",
+    FRONTEND_URL,
+    f"https://{CUSTOM_DOMAIN}" if CUSTOM_DOMAIN else "",
+    f"https://{RAILWAY_PUBLIC_DOMAIN}" if RAILWAY_PUBLIC_DOMAIN else "",
+):
+    if _cors_origin and _cors_origin not in CORS_ALLOWED_ORIGINS:
+        CORS_ALLOWED_ORIGINS.append(_cors_origin)
 
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r.strip()
-    for r in os.environ.get(
+    for r in os.getenv(
         "CORS_ALLOWED_ORIGIN_REGEXES",
         r"^https://.*\.vercel\.app$,^https://.*\.netlify\.app$,^https://.*\.up\.railway\.app$",
     ).split(",")
@@ -198,27 +215,26 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
 ]
 CORS_ALLOW_CREDENTIALS = True
 
+_default_csrf_origins = (
+    "https://reconmart.com,https://www.reconmart.com,"
+    "https://reconmart.up.railway.app,https://*.up.railway.app"
+)
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
-    for origin in os.environ.get(
-        "CSRF_TRUSTED_ORIGINS",
-        "https://reconmart.up.railway.app,https://*.up.railway.app",
-    ).split(",")
+    for origin in (os.getenv("CSRF_TRUSTED_ORIGINS") or _default_csrf_origins).split(",")
     if origin.strip()
 ]
-if RAILWAY_PUBLIC_DOMAIN:
-    railway_origin = f"https://{RAILWAY_PUBLIC_DOMAIN}"
-    if railway_origin not in CSRF_TRUSTED_ORIGINS:
-        CSRF_TRUSTED_ORIGINS.append(railway_origin)
-if FRONTEND_URL and FRONTEND_URL not in CSRF_TRUSTED_ORIGINS:
-    CSRF_TRUSTED_ORIGINS.append(FRONTEND_URL)
-if RAILWAY_PUBLIC_DOMAIN or os.environ.get("RAILWAY_ENVIRONMENT"):
-    for _railway_origin in (
-        "https://reconmart.up.railway.app",
-        "https://*.up.railway.app",
-    ):
-        if _railway_origin not in CSRF_TRUSTED_ORIGINS:
-            CSRF_TRUSTED_ORIGINS.append(_railway_origin)
+for _csrf_origin in (
+    "https://reconmart.com",
+    "https://www.reconmart.com",
+    "https://reconmart.up.railway.app",
+    "https://*.up.railway.app",
+    FRONTEND_URL,
+    f"https://{CUSTOM_DOMAIN}" if CUSTOM_DOMAIN else "",
+    f"https://{RAILWAY_PUBLIC_DOMAIN}" if RAILWAY_PUBLIC_DOMAIN else "",
+):
+    if _csrf_origin and _csrf_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_csrf_origin)
 
 SERVE_MEDIA = os.environ.get("SERVE_MEDIA", "True").lower() in ("1", "true", "yes")
 
@@ -253,17 +269,17 @@ SIMPLE_JWT = {
 }
 
 # Email / OTP Configuration (Brevo HTTPS API preferred for Railway, SMTP fallback, Console locally)
-BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").strip()
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").strip()
 if not BREVO_API_KEY and EMAIL_HOST_PASSWORD.startswith("xkeysib-"):
     BREVO_API_KEY = EMAIL_HOST_PASSWORD
 
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").lower() in ("1", "true", "yes")
-EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False").lower() in ("1", "true", "yes")
-EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "15"))
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() in ("1", "true", "yes")
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("1", "true", "yes")
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "15"))
 
 if BREVO_API_KEY:
     EMAIL_BACKEND = "compliance.email_backends.BrevoAPIEmailBackend"
@@ -272,8 +288,8 @@ elif EMAIL_HOST and EMAIL_HOST_PASSWORD:
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
-DEFAULT_FROM_EMAIL = os.environ.get(
+DEFAULT_FROM_EMAIL = os.getenv(
     "DEFAULT_FROM_EMAIL", "ReconMart <noreply@reconmart.in>"
 )
-OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", "10"))
+OTP_EXPIRY_MINUTES = int(os.getenv("OTP_EXPIRY_MINUTES", "10"))
 
