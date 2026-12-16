@@ -287,6 +287,18 @@ export function AdminWorkspace() {
     }
   }, []);
 
+  const refreshStore = useCallback(async () => {
+    if (!user) return;
+    try {
+      const latest = await fetchMyStore(user.id);
+      if (latest) {
+        setStore(latest);
+      }
+    } catch {
+      // Ignore silent refresh failures
+    }
+  }, [user]);
+
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -725,6 +737,7 @@ export function AdminWorkspace() {
                 onRefreshInbox={() => loadInbox(store.id)}
                 onUpdatePrescriptionStatus={handleUpdateRxStatus}
                 onUpdateOrderStatus={handleUpdateOrderStatus}
+                onRefreshStore={refreshStore}
                 publicUrl={publicUrl}
                 backpanelUrl={backpanelUrl}
                 isSlugImmutable={authMode === "django"}

@@ -18,6 +18,7 @@ import {
   Package,
   PlusCircle,
   QrCode,
+  Receipt,
   RefreshCw,
   Save,
   Search,
@@ -28,6 +29,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { PharmacistAvatar } from "./PharmacistAvatar";
+import { PharmacyManagementHub } from "./PharmacyManagementHub";
 import { StoreLogo } from "./StoreLogo";
 import { lookupIndianPincode } from "../services/pincodeService";
 import {
@@ -169,11 +171,13 @@ export function PharmacyAdminPanel({
   onRefreshInbox,
   onUpdatePrescriptionStatus,
   onUpdateOrderStatus,
+  onRefreshStore,
   publicUrl,
   backpanelUrl,
   isSlugImmutable = false,
 }) {
-  const [adminTab, setAdminTab] = useState("stock"); // "stock" | "profile" | "inbox"
+  const [adminTab, setAdminTab] = useState("stock"); // "stock" | "erp" | "profile" | "inbox"
+  const [erpInitialSection, setErpInitialSection] = useState("billing");
   const [form, setForm] = useState(EMPTY_FORM);
   const [stockSearch, setStockSearch] = useState("");
   const [busyAction, setBusyAction] = useState("");
@@ -638,6 +642,22 @@ export function PharmacyAdminPanel({
 
         <button
           type="button"
+          onClick={() => {
+            setErpInitialSection("billing");
+            setAdminTab("erp");
+          }}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+            adminTab === "erp"
+              ? "bg-emerald-700 text-white shadow-xs"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <Receipt className="h-4 w-4" />
+          <span>Medical Software (Billing • Purchase • Expiry)</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setAdminTab("profile")}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
             adminTab === "profile"
@@ -1093,6 +1113,16 @@ export function PharmacyAdminPanel({
             )}
           </section>
         </div>
+      )}
+
+      {/* TAB 1B: MEDICAL STORE MANAGEMENT SOFTWARE (BILLING, PURCHASE, EXPIRY, PARTY LEDGER) */}
+      {adminTab === "erp" && (
+        <PharmacyManagementHub
+          store={store}
+          medicines={medicines}
+          onRefreshStore={onRefreshStore}
+          initialSection={erpInitialSection}
+        />
       )}
 
       {/* TAB 2: STORE & PHARMACIST PROFILE */}

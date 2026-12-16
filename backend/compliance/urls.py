@@ -34,6 +34,16 @@ from .views import (
     SendEmailOTPView,
     VerifyEmailOTPView,
 )
+from .erp_views import (
+    ErpPartyDetailView,
+    ErpPartyListCreateView,
+    ErpPartyPaymentView,
+    ErpPurchaseDetailView,
+    ErpPurchaseListCreateView,
+    ErpSaleBillDetailView,
+    ErpSaleBillListCreateView,
+    ErpSummaryView,
+)
 
 urlpatterns = [
     path("health/", HealthCheckView.as_view(), name="health-check"),
@@ -144,6 +154,35 @@ urlpatterns = [
         "admin/stock-logs/",
         AdminStockUpdateLogListView.as_view(),
         name="admin-stock-logs",
+    ),
+    # Medical Store Management Software (POS Billing, Purchase, Expiry Alerts, Party Ledger)
+    path("admin/erp/summary/", ErpSummaryView.as_view(), name="admin-erp-summary"),
+    path("admin/erp/parties/", ErpPartyListCreateView.as_view(), name="admin-erp-parties"),
+    path(
+        "admin/erp/parties/<int:pk>/",
+        ErpPartyDetailView.as_view(),
+        name="admin-erp-party-detail",
+    ),
+    path(
+        "admin/erp/parties/<int:pk>/record-payment/",
+        ErpPartyPaymentView.as_view(),
+        name="admin-erp-party-payment",
+    ),
+    path(
+        "admin/erp/purchases/",
+        ErpPurchaseListCreateView.as_view(),
+        name="admin-erp-purchases",
+    ),
+    path(
+        "admin/erp/purchases/<int:pk>/",
+        ErpPurchaseDetailView.as_view(),
+        name="admin-erp-purchase-detail",
+    ),
+    path("admin/erp/bills/", ErpSaleBillListCreateView.as_view(), name="admin-erp-bills"),
+    path(
+        "admin/erp/bills/<int:pk>/",
+        ErpSaleBillDetailView.as_view(),
+        name="admin-erp-bill-detail",
     ),
     # MedDisclose Platform Super-Admin endpoints (staff/superuser only)
     path(

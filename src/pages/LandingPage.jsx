@@ -3,8 +3,10 @@ import { Link } from "react-router-dom";
 import {
   ArrowRight,
   Building2,
+  CalendarClock,
   Check,
   Clock,
+  CreditCard,
   ExternalLink,
   FileCheck2,
   FileSpreadsheet,
@@ -26,14 +28,18 @@ import {
   Plus,
   Printer,
   QrCode,
+  Receipt,
   Search,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Star,
   Store,
   TrendingUp,
   User,
   UserCheck,
+  Users,
+  WifiOff,
   X,
   Zap,
 } from "lucide-react";
@@ -186,6 +192,13 @@ export function LandingPage() {
             >
               <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
               <span>How It Works</span>
+            </a>
+            <a
+              href="#pharmacy-software"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-slate-600 transition-colors hover:bg-slate-50 hover:text-emerald-800"
+            >
+              <Receipt className="h-3.5 w-3.5 text-slate-500" />
+              <span>Pharmacy Software</span>
             </a>
             <a
               href="#pricing"
@@ -920,6 +933,251 @@ export function LandingPage() {
                   Print your bilingual A4/A5 UPFSDA counter QR standee directly
                   from Admin and display it at billing.
                 </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6B. Medical Store & Pharmacy Billing Software (Desktop POS + Mobile App) */}
+        <section
+          id="pharmacy-software"
+          className="scroll-mt-20 mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
+        >
+          <div className="space-y-6 rounded-3xl border border-emerald-200/80 bg-gradient-to-br from-[#eefaf5] via-white to-[#f0f9f7] p-6 shadow-xs sm:p-8 lg:p-10">
+            {/* Section Header */}
+            <div className="max-w-3xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-100/80 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-900">
+                <Receipt className="h-3.5 w-3.5 text-emerald-700" />
+                <span>Retail &amp; Healthcare Software</span>
+              </span>
+              <h2 className="mt-3 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl lg:text-3xl">
+                Smart Offline-First Pharmacy Billing &amp; Inventory Software
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Built for modern medical stores and retail pharmacies—manage fast
+                counter billing, batch &amp; expiry tracking, GST compliance, and
+                real-time net profit even without internet connectivity.
+              </p>
+            </div>
+
+            {/* Core Highlights: 3-Column Feature Cards */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs transition-all hover:border-emerald-300 hover:shadow-sm">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                  <WifiOff className="h-5 w-5" />
+                </span>
+                <h3 className="mt-3.5 text-sm font-extrabold text-slate-900 sm:text-base">
+                  Offline-First Reliability
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Continue counter billing smoothly during internet outages with
+                  local database storage, automatic Wi-Fi sync, and cloud
+                  backup.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs transition-all hover:border-emerald-300 hover:shadow-sm">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                  <CalendarClock className="h-5 w-5" />
+                </span>
+                <h3 className="mt-3.5 text-sm font-extrabold text-slate-900 sm:text-base">
+                  Zero-Loss Expiry Control (FEFO)
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Automatically prioritizes First-Expired-First-Out stock during
+                  billing and sends early alerts before medicines expire.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs transition-all hover:border-emerald-300 hover:shadow-sm">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-100 text-teal-800">
+                  <TrendingUp className="h-5 w-5" />
+                </span>
+                <h3 className="mt-3.5 text-sm font-extrabold text-slate-900 sm:text-base">
+                  True Net Profit &amp; GST Compliance
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Automated Schedule H/H1/X prescription registers, item-wise
+                  GST/HSN calculation, purchase scheme tracking (e.g., 10+1),
+                  strip-to-loose tablet conversion, and real net profit
+                  analytics.
+                </p>
+              </div>
+            </div>
+
+            {/* Companion Mobile App Highlight (Split Layout) */}
+            <div className="grid grid-cols-1 items-center gap-6 rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs sm:p-6 lg:grid-cols-12">
+              <div className="space-y-3.5 lg:col-span-7">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-[11px] font-extrabold text-teal-800 ring-1 ring-teal-200">
+                  <Smartphone className="h-3.5 w-3.5 text-teal-700" />
+                  <span>Desktop POS + Android App Bundle</span>
+                </span>
+                <h3 className="text-lg font-extrabold text-slate-900 sm:text-xl">
+                  Included Android Companion App – Your Store in Your Pocket
+                </h3>
+                <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  Turn any smartphone into a wireless barcode scanner and live
+                  owner dashboard over shop Wi-Fi—no expensive scanner hardware
+                  required.
+                </p>
+
+                <ul className="grid grid-cols-1 gap-2.5 pt-1 text-xs font-semibold text-slate-800 sm:grid-cols-2">
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                    <span>
+                      Wireless Barcode Scanner (scan medicine strips directly to
+                      desktop POS)
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                    <span>
+                      Live Owner Dashboard (track daily sales, cash/UPI
+                      collections &amp; net profit remotely)
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                    <span>Mobile Quick Billing &amp; Low-Stock Alerts</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                    <span>
+                      Generic Salt Search for instant medicine substitute
+                      suggestions
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Right Preview Visual Box */}
+              <div className="lg:col-span-5">
+                <div className="overflow-hidden rounded-2xl border border-emerald-950/15 bg-gradient-to-br from-[#073127] via-[#0b4738] to-[#0f5845] p-5 text-white shadow-lg">
+                  <div className="flex items-center justify-between border-b border-white/15 pb-3">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-400/20 text-emerald-300 ring-1 ring-emerald-300/30">
+                        <Smartphone className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <p className="text-xs font-extrabold">
+                          ReconMart POS Mobile Companion
+                        </p>
+                        <p className="text-[10px] text-emerald-200/80">
+                          Synced over Shop Wi-Fi • Offline Ready
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-200">
+                      LIVE
+                    </span>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="rounded-xl bg-white/10 p-3 ring-1 ring-white/10">
+                      <p className="text-[10px] font-semibold text-emerald-200/80">
+                        Today&apos;s Sales (Cash/UPI)
+                      </p>
+                      <p className="mt-1 font-mono text-base font-extrabold text-white">
+                        ₹24,850
+                      </p>
+                      <p className="mt-0.5 text-[10px] font-bold text-emerald-300">
+                        Net Profit: ₹5,420
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-white/10 p-3 ring-1 ring-white/10">
+                      <p className="text-[10px] font-semibold text-emerald-200/80">
+                        FEFO &amp; Stock Alerts
+                      </p>
+                      <p className="mt-1 font-mono text-base font-extrabold text-amber-300">
+                        4 Expiring
+                      </p>
+                      <p className="mt-0.5 text-[10px] font-bold text-emerald-100/85">
+                        Auto-picked oldest batch
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-black/25 px-3 py-2.5 text-[11px]">
+                    <div className="flex items-center gap-2">
+                      <QrCode className="h-4 w-4 shrink-0 text-emerald-300" />
+                      <span className="font-semibold text-emerald-50">
+                        Strip Barcode → Desktop POS Cart
+                      </span>
+                    </div>
+                    <span className="rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-slate-950">
+                      Synced
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Pricing & Call-to-Action Banner */}
+            <div className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#073127] via-[#0c4a3a] to-[#0f5b47] p-5 text-white shadow-md sm:flex-row sm:items-center sm:p-6">
+              <div className="space-y-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+                  One-Time Setup • Training &amp; Support Included
+                </p>
+                <p className="text-sm font-extrabold sm:text-base">
+                  Complete Desktop POS + Mobile Scanner App starting at ₹10,000 –
+                  ₹15,000{" "}
+                  <span className="font-semibold text-emerald-100/90">
+                    (one-time setup with training &amp; support).
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent("reconmart:open-support", {
+                        detail: { mode: "whatsapp" },
+                      })
+                    )
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-emerald-950 shadow-xs transition hover:bg-emerald-50"
+                >
+                  <Headphones className="h-4 w-4 text-emerald-700" />
+                  <span>Book a Free Demo</span>
+                </button>
+
+                {(() => {
+                  const rawWa = String(
+                    pricing.support_whatsapp || pricing.support_phone || ""
+                  ).replace(/\D/g, "");
+                  const waNum = rawWa.length === 10 ? `91${rawWa}` : rawWa;
+                  const waMsg = encodeURIComponent(
+                    "Hello ReconMart Team, I want a free demo of the Smart Offline-First Pharmacy Billing Software (Desktop POS + Mobile Scanner App)."
+                  );
+                  return waNum ? (
+                    <a
+                      href={`https://wa.me/${waNum}?text=${waMsg}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs transition hover:bg-emerald-400"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>Chat on WhatsApp</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent("reconmart:open-support", {
+                            detail: { mode: "whatsapp" },
+                          })
+                        )
+                      }
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs transition hover:bg-emerald-400"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>Chat on WhatsApp</span>
+                    </button>
+                  );
+                })()}
               </div>
             </div>
           </div>

@@ -28,6 +28,7 @@ function mapDjangoMedicine(med) {
       med.mrp_price !== null && med.mrp_price !== undefined
         ? Number(med.mrp_price)
         : null,
+    stockQuantity: Number(med.stock_quantity ?? 0),
     stockStatus: med.in_stock ? "Available" : "Out of Stock",
     updatedAt: med.updated_at,
   };

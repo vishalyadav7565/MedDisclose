@@ -968,3 +968,123 @@ class MedDiscloseBackendTests(APITestCase):
         )
         # XLSX files are ZIP archives starting with PK
         self.assertTrue(xlsx_resp.content.startswith(b"PK"))
+
+    def test_erp_medical_software_purchase_billing_party_summary(self):
+        from .models import MedicineStock
+
+        login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "demomedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {login.data['access']}"
+        )
+
+        # 1. Create wholesale supplier & credit customer
+        sup_resp = self.client.post(
+            "/api/admin/erp/parties/",
+            {
+                "party_type": "SUPPLIER",
+                "name": "Lucknow Pharma Agency",
+                "phone": "9876543210",
+                "gstin": "09ABCDE1234F1Z5",
+                "opening_balance": "0.00",
+            },
+            format="json",
+        )
+        self.assertEqual(sup_resp.status_code, status.HTTP_201_CREATED)
+        supplier_id = sup_resp.data["id"]
+
+        cust_resp = self.client.post(
+            "/api/admin/erp/parties/",
+            {
+                "party_type": "CUSTOMER",
+                "name": "Ramesh Verma",
+                "phone": "9988776655",
+            },
+            format="json",
+        )
+        self.assertEqual(cust_resp.status_code, status.HTTP_201_CREATED)
+        customer_id = cust_resp.data["id"]
+
+        # 2. Record wholesale purchase invoice -> auto-adds stock & supplier payable
+        po_resp = self.client.post(
+            "/api/admin/erp/purchases/",
+            {
+                "supplier_id": supplier_id,
+                "invoice_no": "PO-2026-88",
+                "amount_paid": "500.00",
+                "items": [
+                    {
+                        "brand_name": "ErpTestCin 500",
+                        "manufacturer_name": "Cipla",
+                        "generic_drug_name": "Azithromycin 500mg",
+                        "batch_number": "BATCH88",
+                        "qty": 10,
+                        "free_qty": 2,
+                        "purchase_rate": "80.00",
+                        "ptr_price": "95.00",
+                        "ptc_price": "118.00",
+                        "mrp_price": "120.00",
+                        "gst_percent": "12",
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(po_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(float(po_resp.data["total_amount"]), 896.0)
+        self.assertEqual(float(po_resp.data["balance_due"]), 396.0)
+
+        med = MedicineStock.objects.get(
+            pharmacy=self.demo_store, brand_name="ErpTestCin 500"
+        )
+        self.assertEqual(med.stock_quantity, 12)
+        self.assertTrue(med.in_stock)
+
+        # 3. Create POS sale bill -> deducts stock & records customer credit
+        bill_resp = self.client.post(
+            "/api/admin/erp/bills/",
+            {
+                "customer_id": customer_id,
+                "payment_mode": "CREDIT",
+                "discount_percent": "0",
+                "amount_paid": "100.00",
+                "items": [
+                    {
+                        "medicine_id": med.id,
+                        "brand_name": med.brand_name,
+                        "qty": 2,
+                        "unit_price": "118.00",
+                        "gst_percent": "12",
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(bill_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(float(bill_resp.data["net_total"]), 236.0)
+        self.assertEqual(float(bill_resp.data["balance_due"]), 136.0)
+
+        med.refresh_from_db()
+        self.assertEqual(med.stock_quantity, 10)
+
+        # 4. ERP summary reflects sales, purchases, payables & receivables
+        sum_resp = self.client.get("/api/admin/erp/summary/")
+        self.assertEqual(sum_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(sum_resp.data["today_sales"], 236.0)
+        self.assertEqual(sum_resp.data["supplier_payable"], 396.0)
+        self.assertEqual(sum_resp.data["customer_receivable"], 136.0)
+
+        # 5. Tenant isolation: Bhagwati store cannot access Demo's party
+        b_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "bhagwatimedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {b_login.data['access']}"
+        )
+        isolated = self.client.get(f"/api/admin/erp/parties/{supplier_id}/")
+        self.assertEqual(isolated.status_code, status.HTTP_404_NOT_FOUND)

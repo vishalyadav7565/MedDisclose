@@ -322,6 +322,7 @@ class MedicineStock(models.Model):
         default="All Medicines",
         db_index=True,
     )
+    stock_quantity = models.IntegerField(default=0)
     in_stock = models.BooleanField(default=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -622,6 +623,180 @@ class SupportRequest(models.Model):
 
     def __str__(self) -> str:
         return f"[{self.status}] {self.store_slug or 'GENERAL'} — {self.contact_name} ({self.contact_phone})"
+
+
+class SupplierParty(models.Model):
+    """Wholesale supplier or credit customer ledger scoped to a Pharmacy tenant."""
+
+    class PartyType(models.TextChoices):
+        SUPPLIER = "SUPPLIER", "Wholesale Supplier / Distributor"
+        CUSTOMER = "CUSTOMER", "Retail / Hospital Customer"
+
+    pharmacy = models.ForeignKey(
+        Pharmacy,
+        related_name="erp_parties",
+        on_delete=models.CASCADE,
+        db_index=True,
+    )
+    party_type = models.CharField(
+        max_length=20,
+        choices=PartyType.choices,
+        default=PartyType.SUPPLIER,
+        db_index=True,
+    )
+    name = models.CharField(max_length=255)
+    phone = models.CharField(max_length=30, blank=True, default="")
+    gstin = models.CharField(max_length=30, blank=True, default="")
+    dl_number = models.CharField(max_length=100, blank=True, default="")
+    address = models.TextField(blank=True, default="")
+    opening_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    balance_due = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name = "ERP Party Ledger"
+        verbose_name_plural = "ERP Party Ledgers"
+
+    def __str__(self) -> str:
+        return f"[{self.party_type}] {self.name} ({self.pharmacy.slug})"
+
+
+class PurchaseInvoice(models.Model):
+    """Purchase entry from wholesale distributor that auto-updates stock & ledger."""
+
+    pharmacy = models.ForeignKey(
+        Pharmacy,
+        related_name="purchase_invoices",
+        on_delete=models.CASCADE,
+        db_index=True,
+    )
+    supplier = models.ForeignKey(
+        SupplierParty,
+        related_name="purchases",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    supplier_name = models.CharField(max_length=255, blank=True, default="")
+    invoice_no = models.CharField(max_length=80)
+    invoice_date = models.DateField(default=timezone.localdate)
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    balance_due = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    notes = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-invoice_date", "-id"]
+
+    def __str__(self) -> str:
+        return f"PO {self.invoice_no} — {self.pharmacy.slug}"
+
+
+class PurchaseItem(models.Model):
+    """Line item belonging to a PurchaseInvoice."""
+
+    purchase = models.ForeignKey(
+        PurchaseInvoice,
+        related_name="items",
+        on_delete=models.CASCADE,
+    )
+    medicine = models.ForeignKey(
+        MedicineStock,
+        related_name="purchase_items",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    brand_name = models.CharField(max_length=255)
+    manufacturer_name = models.CharField(max_length=255, default="Standard Pharma")
+    generic_drug_name = models.CharField(max_length=255, blank=True, default="")
+    batch_number = models.CharField(max_length=80, blank=True, default="")
+    expiry_date = models.DateField(null=True, blank=True)
+    qty = models.PositiveIntegerField(default=1)
+    free_qty = models.PositiveIntegerField(default=0)
+    purchase_rate = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    ptr_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    ptc_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    mrp_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    gst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=12)
+    line_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+
+class SaleBill(models.Model):
+    """POS Retail / Hospital GST Sales Bill scoped to a Pharmacy tenant."""
+
+    class PaymentMode(models.TextChoices):
+        CASH = "CASH", "Cash"
+        UPI = "UPI", "UPI / QR"
+        CARD = "CARD", "Card"
+        CREDIT = "CREDIT", "Credit (Udhar)"
+
+    pharmacy = models.ForeignKey(
+        Pharmacy,
+        related_name="sale_bills",
+        on_delete=models.CASCADE,
+        db_index=True,
+    )
+    customer = models.ForeignKey(
+        SupplierParty,
+        related_name="sale_bills",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    bill_number = models.CharField(max_length=60, db_index=True)
+    bill_date = models.DateTimeField(default=timezone.now, db_index=True)
+    customer_name = models.CharField(max_length=255, blank=True, default="Walk-in Patient")
+    customer_phone = models.CharField(max_length=30, blank=True, default="")
+    doctor_name = models.CharField(max_length=255, blank=True, default="")
+    payment_mode = models.CharField(
+        max_length=20,
+        choices=PaymentMode.choices,
+        default=PaymentMode.CASH,
+    )
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    gst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    net_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    balance_due = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    notes = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-bill_date", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.bill_number} — {self.pharmacy.slug}"
+
+
+class SaleBillItem(models.Model):
+    """Line item belonging to a SaleBill."""
+
+    bill = models.ForeignKey(
+        SaleBill,
+        related_name="items",
+        on_delete=models.CASCADE,
+    )
+    medicine = models.ForeignKey(
+        MedicineStock,
+        related_name="sale_items",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    brand_name = models.CharField(max_length=255)
+    batch_number = models.CharField(max_length=80, blank=True, default="")
+    expiry_date = models.DateField(null=True, blank=True)
+    qty = models.PositiveIntegerField(default=1)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    mrp_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    gst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=12)
+    line_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
 
 

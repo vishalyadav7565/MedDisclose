@@ -11,8 +11,13 @@ from .models import (
     Pharmacist,
     Pharmacy,
     PlatformSettings,
+    PurchaseInvoice,
+    PurchaseItem,
     RegistrationPopupConfig,
+    SaleBill,
+    SaleBillItem,
     StockUpdateLog,
+    SupplierParty,
     SupportRequest,
     build_clean_slug,
 )
@@ -202,6 +207,7 @@ class MedicineStockSerializer(serializers.ModelSerializer):
             "ptc_price",
             "mrp_price",
             "category",
+            "stock_quantity",
             "in_stock",
             "updated_at",
         ]
@@ -1020,3 +1026,152 @@ class PublicAIChatSerializer(serializers.Serializer):
         if not cleaned:
             raise serializers.ValidationError("Please enter a message.")
         return cleaned
+
+
+class SupplierPartySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SupplierParty
+        fields = [
+            "id",
+            "party_type",
+            "name",
+            "phone",
+            "gstin",
+            "dl_number",
+            "address",
+            "opening_balance",
+            "balance_due",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate_name(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Party name is required.")
+        return cleaned
+
+
+class PurchaseItemSerializer(serializers.ModelSerializer):
+    medicine_id = serializers.IntegerField(required=False, allow_null=True)
+    expiry_date = serializers.DateField(required=False, allow_null=True)
+    mrp_price = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, allow_null=True
+    )
+
+    class Meta:
+        model = PurchaseItem
+        fields = [
+            "id",
+            "medicine_id",
+            "brand_name",
+            "manufacturer_name",
+            "generic_drug_name",
+            "batch_number",
+            "expiry_date",
+            "qty",
+            "free_qty",
+            "purchase_rate",
+            "ptr_price",
+            "ptc_price",
+            "mrp_price",
+            "gst_percent",
+            "line_total",
+        ]
+        read_only_fields = ["id", "line_total"]
+
+
+class PurchaseInvoiceSerializer(serializers.ModelSerializer):
+    items = PurchaseItemSerializer(many=True)
+    supplier_id = serializers.IntegerField(required=False, allow_null=True)
+
+    class Meta:
+        model = PurchaseInvoice
+        fields = [
+            "id",
+            "supplier_id",
+            "supplier_name",
+            "invoice_no",
+            "invoice_date",
+            "total_amount",
+            "amount_paid",
+            "balance_due",
+            "notes",
+            "items",
+            "created_at",
+        ]
+        read_only_fields = ["id", "total_amount", "balance_due", "created_at"]
+
+    def validate_items(self, value):
+        if not value:
+            raise serializers.ValidationError("Add at least one medicine item to the purchase invoice.")
+        return value
+
+
+class SaleBillItemSerializer(serializers.ModelSerializer):
+    medicine_id = serializers.IntegerField(required=False, allow_null=True)
+    expiry_date = serializers.DateField(required=False, allow_null=True)
+    mrp_price = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, allow_null=True
+    )
+
+    class Meta:
+        model = SaleBillItem
+        fields = [
+            "id",
+            "medicine_id",
+            "brand_name",
+            "batch_number",
+            "expiry_date",
+            "qty",
+            "unit_price",
+            "mrp_price",
+            "gst_percent",
+            "line_total",
+        ]
+        read_only_fields = ["id", "line_total"]
+
+
+class SaleBillSerializer(serializers.ModelSerializer):
+    items = SaleBillItemSerializer(many=True)
+    customer_id = serializers.IntegerField(required=False, allow_null=True)
+
+    class Meta:
+        model = SaleBill
+        fields = [
+            "id",
+            "customer_id",
+            "bill_number",
+            "bill_date",
+            "customer_name",
+            "customer_phone",
+            "doctor_name",
+            "payment_mode",
+            "subtotal",
+            "discount_percent",
+            "discount_amount",
+            "gst_amount",
+            "net_total",
+            "amount_paid",
+            "balance_due",
+            "notes",
+            "items",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "bill_number",
+            "bill_date",
+            "subtotal",
+            "discount_amount",
+            "gst_amount",
+            "net_total",
+            "balance_due",
+            "created_at",
+        ]
+
+    def validate_items(self, value):
+        if not value:
+            raise serializers.ValidationError("Add at least one medicine item to the bill.")
+        return value
