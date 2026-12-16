@@ -830,6 +830,8 @@ class PlatformStockLogSerializer(serializers.ModelSerializer):
 
 
 class PlatformPricingSerializer(serializers.ModelSerializer):
+    ai_provider_mode = serializers.SerializerMethodField()
+
     class Meta:
         model = PlatformSettings
         fields = [
@@ -842,9 +844,23 @@ class PlatformPricingSerializer(serializers.ModelSerializer):
             "support_email",
             "support_phone",
             "support_whatsapp",
+            "ai_assistant_enabled",
+            "ai_assistant_name",
+            "ai_welcome_message",
+            "ai_custom_instructions",
+            "ai_provider_mode",
             "updated_at",
         ]
-        read_only_fields = ["updated_at"]
+        read_only_fields = ["ai_provider_mode", "updated_at"]
+
+    def get_ai_provider_mode(self, obj):
+        import os
+
+        if os.getenv("GEMINI_API_KEY", "").strip():
+            return "gemini"
+        if os.getenv("OPENAI_API_KEY", "").strip():
+            return "openai"
+        return "built_in"
 
     def validate_self_update_annual_price(self, value):
         if value < 0:
@@ -987,3 +1003,20 @@ class PlatformBroadcastEmailSerializer(serializers.Serializer):
                 {"pharmacy_id": "Please select a store when sending to a single store."}
             )
         return attrs
+
+
+class PublicAIChatMessageSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(choices=(("user", "user"), ("assistant", "assistant")))
+    content = serializers.CharField(max_length=2000)
+
+
+class PublicAIChatSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=1500)
+    store_slug = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    history = PublicAIChatMessageSerializer(many=True, required=False, default=list)
+
+    def validate_message(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Please enter a message.")
+        return cleaned

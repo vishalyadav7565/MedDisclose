@@ -903,3 +903,47 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertEqual(single_resp.data["sent_count"], 1)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(len(mail.outbox[0].attachments), 0)
+
+    def test_public_ai_chat_and_whatsapp_support(self):
+        from .models import PlatformSettings
+
+        settings_obj = PlatformSettings.get_solo()
+        settings_obj.support_whatsapp = "9919855322"
+        settings_obj.ai_assistant_enabled = True
+        settings_obj.save()
+
+        # 1. General pricing & WhatsApp handoff query
+        pricing_resp = self.client.post(
+            "/api/public/ai-chat/",
+            {"message": "Annual plan pricing kya hai?", "history": []},
+            format="json",
+        )
+        self.assertEqual(pricing_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(pricing_resp.data["provider"], "built_in")
+        self.assertIn("4,999", pricing_resp.data["reply"])
+        self.assertEqual(pricing_resp.data["support_whatsapp_digits"], "919919855322")
+        self.assertIn("ReconMart", pricing_resp.data["whatsapp_handoff_text"])
+
+        # 2. Store medicine lookup via AI chat on QR page
+        first_med = self.demo_store.medicines.first()
+        med_resp = self.client.post(
+            "/api/public/ai-chat/",
+            {
+                "message": f"Do you have {first_med.brand_name} price?",
+                "store_slug": self.demo_store.slug,
+                "history": [{"role": "user", "content": "hi"}],
+            },
+            format="json",
+        )
+        self.assertEqual(med_resp.status_code, status.HTTP_200_OK)
+        self.assertIn(first_med.brand_name, med_resp.data["reply"])
+
+        # 3. Disabling AI returns 503 cleanly
+        settings_obj.ai_assistant_enabled = False
+        settings_obj.save()
+        paused_resp = self.client.post(
+            "/api/public/ai-chat/",
+            {"message": "hello"},
+            format="json",
+        )
+        self.assertEqual(paused_resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)

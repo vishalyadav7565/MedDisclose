@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .ai_assistant import generate_ai_conversation_reply
 from .models import (
     EmailOTP,
     MedicineStock,
@@ -44,6 +45,7 @@ from .serializers import (
     PlatformBroadcastEmailSerializer,
     PlatformPricingSerializer,
     PlatformStockLogSerializer,
+    PublicAIChatSerializer,
     RegisterPharmacySerializer,
     RegistrationPopupSerializer,
     SendEmailOTPSerializer,
@@ -1345,6 +1347,29 @@ class PublicPopupView(APIView):
     def get(self, request):
         popup_obj = RegistrationPopupConfig.get_solo()
         return Response(RegistrationPopupSerializer(popup_obj).data)
+
+
+class PublicAIChatView(APIView):
+    """POST /api/public/ai-chat/ — Conversational AI support & store inquiry endpoint."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        settings_obj = PlatformSettings.get_solo()
+        if not settings_obj.ai_assistant_enabled:
+            return Response(
+                {"detail": "AI conversation assistant is currently paused by admin. Please use WhatsApp or Email support."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        serializer = PublicAIChatSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = generate_ai_conversation_reply(
+            user_message=serializer.validated_data["message"],
+            history=serializer.validated_data.get("history") or [],
+            store_slug=serializer.validated_data.get("store_slug") or "",
+        )
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class PlatformPopupAdminView(APIView):

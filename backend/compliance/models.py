@@ -449,6 +449,24 @@ class PlatformSettings(models.Model):
         blank=True,
         default="",
     )
+    ai_assistant_enabled = models.BooleanField(default=True)
+    ai_assistant_name = models.CharField(
+        max_length=80,
+        blank=True,
+        default="ReconMart AI Assistant",
+    )
+    ai_welcome_message = models.CharField(
+        max_length=320,
+        blank=True,
+        default=(
+            "Namaste! I am ReconMart AI. Ask me about store registration, UPFSDA QR compliance, "
+            "annual plans, weekly stock upload, or connect with WhatsApp Support."
+        ),
+    )
+    ai_custom_instructions = models.TextField(
+        blank=True,
+        default="",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

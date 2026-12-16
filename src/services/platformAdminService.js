@@ -13,6 +13,12 @@ export const DEFAULT_PLATFORM_PRICING = {
   support_email: "support@reconmart.com",
   support_phone: "",
   support_whatsapp: "",
+  ai_assistant_enabled: true,
+  ai_assistant_name: "ReconMart AI Assistant",
+  ai_welcome_message:
+    "Namaste! I am ReconMart AI. Ask me about store registration, UPFSDA QR compliance, annual plans, weekly stock upload, or connect with WhatsApp Support.",
+  ai_custom_instructions: "",
+  ai_provider_mode: "built_in",
 };
 
 export const DEFAULT_POPUP_CONFIG = {
@@ -334,5 +340,38 @@ export async function sendPlatformBroadcastEmail(payload) {
     method: "POST",
     auth: true,
     body: payload,
+  });
+}
+
+export async function sendPublicAIChatMessage({
+  message,
+  history = [],
+  store_slug = "",
+}) {
+  if (!isDjangoApiConfigured) {
+    return {
+      reply:
+        "Namaste! ReconMart AI helps with store registration, UPFSDA QR compliance, annual plans (₹4,999/yr Self-Update & ₹9,999/yr Managed), weekly stock CSV upload, and WhatsApp Support.",
+      provider: "built_in",
+      assistant_name: DEFAULT_PLATFORM_PRICING.ai_assistant_name,
+      suggestions: [
+        "Annual plan pricing kya hai?",
+        "How do I register my store?",
+        "Connect on WhatsApp Support",
+      ],
+      whatsapp_handoff_text: `Hello ReconMart Support Team, regarding: ${message}`,
+      support_whatsapp: DEFAULT_PLATFORM_PRICING.support_whatsapp,
+      support_whatsapp_digits: "",
+      support_email: DEFAULT_PLATFORM_PRICING.support_email,
+      support_phone: DEFAULT_PLATFORM_PRICING.support_phone,
+    };
+  }
+  return djangoFetch("/api/public/ai-chat/", {
+    method: "POST",
+    body: {
+      message,
+      history,
+      store_slug,
+    },
   });
 }

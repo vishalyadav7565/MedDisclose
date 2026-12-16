@@ -23,6 +23,7 @@ from .views import (
     PlatformSupportRequestDetailView,
     PlatformSupportRequestListView,
     PublicPharmacyDirectoryView,
+    PublicAIChatView,
     PublicPopupView,
     PublicPricingView,
     PublicStoreDetailView,
@@ -55,6 +56,11 @@ urlpatterns = [
         "public/support-request/",
         PublicSupportRequestView.as_view(),
         name="public-support-request",
+    ),
+    path(
+        "public/ai-chat/",
+        PublicAIChatView.as_view(),
+        name="public-ai-chat",
     ),
     path(
         "public/store/<slug:slug>/",

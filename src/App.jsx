@@ -7,6 +7,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { PublicStorePage } from "./pages/PublicStorePage";
 import { AdminWorkspace } from "./pages/AdminWorkspace";
 import { MedDiscloseAdminPage } from "./pages/MedDiscloseAdminPage";
+import { SupportChatWidget } from "./components/SupportChatWidget";
 
 export default function App() {
   return (
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/:slug" element={<Navigate to="home" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <SupportChatWidget />
       </BrowserRouter>
     </AuthProvider>
   );

@@ -28,6 +28,7 @@ import {
   QrCode,
   Search,
   ShieldCheck,
+  Sparkles,
   Star,
   Store,
   TrendingUp,
@@ -1318,6 +1319,58 @@ export function LandingPage() {
                   <p className="font-bold text-emerald-700">
                     WhatsApp Support Hours: Mon–Sat, 09:00 AM – 07:00 PM IST
                   </p>
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    {(() => {
+                      const rawWa = String(
+                        pricing.support_whatsapp || pricing.support_phone || ""
+                      ).replace(/\D/g, "");
+                      const waNum = rawWa.length === 10 ? `91${rawWa}` : rawWa;
+                      return waNum ? (
+                        <a
+                          href={`https://wa.me/${waNum}?text=${encodeURIComponent(
+                            "Hello ReconMart Support Team, I need onboarding assistance."
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          <span>Chat on WhatsApp</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInfoModal(null);
+                            window.dispatchEvent(
+                              new CustomEvent("reconmart:open-support", {
+                                detail: { mode: "whatsapp" },
+                              })
+                            );
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          <span>Open WhatsApp Support</span>
+                        </button>
+                      );
+                    })()}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInfoModal(null);
+                        window.dispatchEvent(
+                          new CustomEvent("reconmart:open-support", {
+                            detail: { mode: "ai" },
+                          })
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-slate-800"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+                      <span>Ask ReconMart AI</span>
+                    </button>
+                  </div>
                 </>
               )}
               {infoModal === "terms" && (

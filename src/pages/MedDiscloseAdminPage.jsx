@@ -317,6 +317,10 @@ export function MedDiscloseAdminPage() {
         support_email: (pricingDraft.support_email || "").trim(),
         support_phone: (pricingDraft.support_phone || "").trim(),
         support_whatsapp: (pricingDraft.support_whatsapp || "").trim(),
+        ai_assistant_enabled: pricingDraft.ai_assistant_enabled !== false,
+        ai_assistant_name: (pricingDraft.ai_assistant_name || "").trim() || "ReconMart AI Assistant",
+        ai_welcome_message: (pricingDraft.ai_welcome_message || "").trim(),
+        ai_custom_instructions: (pricingDraft.ai_custom_instructions || "").trim(),
       });
       setPricingDraft({ ...DEFAULT_PLATFORM_PRICING, ...updated });
       setOverview((prev) => (prev ? { ...prev, pricing: updated } : prev));
@@ -1623,10 +1627,10 @@ export function MedDiscloseAdminPage() {
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3 text-xs">
                 <div>
                   <h3 className="font-extrabold text-slate-900">
-                    Support Team Contact Details (Shown When Store QR is Blocked)
+                    WhatsApp &amp; Support Team Contact Details (Site-Wide &amp; Blocked QR)
                   </h3>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Visitors scanning a blocked QR or blocked store owners see Email, Call &amp; WhatsApp support buttons using these details.
+                    Used for the floating WhatsApp Support button, AI handoff links, footer support modal, and blocked QR pages.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1681,6 +1685,95 @@ export function MedDiscloseAdminPage() {
                       className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
                     />
                   </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-extrabold text-emerald-950">
+                      AI Conversation Assistant Settings
+                    </h3>
+                    <p className="mt-0.5 text-[11px] text-emerald-900/80">
+                      Answers visitor &amp; pharmacy questions automatically (uses GEMINI_API_KEY / OPENAI_API_KEY if set, otherwise built-in smart assistant) and hands off to WhatsApp Support.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-extrabold text-emerald-900 ring-1 ring-emerald-300">
+                    Mode:{" "}
+                    {pricingDraft.ai_provider_mode === "gemini"
+                      ? "Live Gemini AI"
+                      : pricingDraft.ai_provider_mode === "openai"
+                      ? "Live OpenAI"
+                      : "Built-in ReconMart AI"}
+                  </span>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={pricingDraft.ai_assistant_enabled !== false}
+                    onChange={(e) =>
+                      setPricingDraft({
+                        ...pricingDraft,
+                        ai_assistant_enabled: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                  />
+                  <span>Enable AI Conversation Widget on Website &amp; QR Store Pages</span>
+                </label>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      AI Assistant Name
+                    </label>
+                    <input
+                      type="text"
+                      value={pricingDraft.ai_assistant_name ?? "ReconMart AI Assistant"}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          ai_assistant_name: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      AI Welcome Message
+                    </label>
+                    <input
+                      type="text"
+                      value={pricingDraft.ai_welcome_message ?? ""}
+                      onChange={(e) =>
+                        setPricingDraft({
+                          ...pricingDraft,
+                          ai_welcome_message: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Custom AI Business Instructions / FAQs (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={pricingDraft.ai_custom_instructions ?? ""}
+                    onChange={(e) =>
+                      setPricingDraft({
+                        ...pricingDraft,
+                        ai_custom_instructions: e.target.value,
+                      })
+                    }
+                    placeholder="e.g. Mention special 10% festival discount for multi-branch hospitals, or share Lucknow onboarding contact..."
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
                 </div>
               </div>
 
