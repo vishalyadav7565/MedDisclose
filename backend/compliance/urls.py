@@ -13,6 +13,7 @@ from .views import (
     HealthCheckView,
     LoginPharmacyView,
     PlatformOverviewView,
+    PlatformBroadcastEmailView,
     PlatformPharmacyDetailView,
     PlatformPharmacyListView,
     PlatformPharmacyRegenerateQRView,
@@ -157,6 +158,11 @@ urlpatterns = [
         "platform/support-requests/<int:pk>/",
         PlatformSupportRequestDetailView.as_view(),
         name="platform-support-request-detail",
+    ),
+    path(
+        "platform/send-email/",
+        PlatformBroadcastEmailView.as_view(),
+        name="platform-send-email",
     ),
     path(
         "platform/pharmacies/",

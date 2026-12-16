@@ -437,7 +437,7 @@ class PlatformSettings(models.Model):
     )
     support_email = models.EmailField(
         blank=True,
-        default="support@reconmart.in",
+        default="support@reconmart.com",
     )
     support_phone = models.CharField(
         max_length=30,

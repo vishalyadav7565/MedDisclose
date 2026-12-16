@@ -948,3 +948,42 @@ class SupportRequestSerializer(serializers.ModelSerializer):
         if not cleaned:
             raise serializers.ValidationError("Please write a short message for support.")
         return cleaned
+
+
+class PlatformBroadcastEmailSerializer(serializers.Serializer):
+    AUDIENCE_CHOICES = (
+        ("all", "All Registered Stores"),
+        ("active", "Active Stores Only"),
+        ("blocked", "Blocked Stores Only"),
+        ("overdue", "Weekly Stock Overdue Stores"),
+        ("trial", "Free Trial Plan Stores"),
+        ("retail_annual", "Self-Update Annual Plan Stores"),
+        ("hospital_annual", "Auto & Managed Plan Stores"),
+        ("single", "Single Store"),
+    )
+
+    audience = serializers.ChoiceField(choices=AUDIENCE_CHOICES, default="all")
+    pharmacy_id = serializers.IntegerField(required=False, allow_null=True)
+    subject = serializers.CharField(max_length=200)
+    message = serializers.CharField()
+    include_store_links = serializers.BooleanField(default=True)
+    attach_qr = serializers.BooleanField(default=False)
+
+    def validate_subject(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Email subject is required.")
+        return cleaned
+
+    def validate_message(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Email message body is required.")
+        return cleaned
+
+    def validate(self, attrs):
+        if attrs.get("audience") == "single" and not attrs.get("pharmacy_id"):
+            raise serializers.ValidationError(
+                {"pharmacy_id": "Please select a store when sending to a single store."}
+            )
+        return attrs

@@ -829,3 +829,77 @@ class MedDiscloseBackendTests(APITestCase):
         ):
             self.assertIn(origin, django_settings.CSRF_TRUSTED_ORIGINS)
             self.assertIn(origin, django_settings.CORS_ALLOWED_ORIGINS)
+
+    def test_platform_broadcast_email_to_stores(self):
+        User = get_user_model()
+        User.objects.create_superuser(
+            username="broadcaster",
+            email="admin@reconmart.com",
+            password="SuperSecret@123",
+        )
+        # Non-admin store owner must get 403
+        owner_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "demomedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {owner_login.data['access']}"
+        )
+        denied = self.client.post(
+            "/api/platform/send-email/",
+            {"audience": "all", "subject": "Test", "message": "Hello"},
+            format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Platform superadmin broadcasts custom info + store links + QR to all stores
+        admin_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "broadcaster", "password": "SuperSecret@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
+        )
+        mail.outbox.clear()
+        broadcast_resp = self.client.post(
+            "/api/platform/send-email/",
+            {
+                "audience": "all",
+                "subject": "UPFSDA Weekly Update Notice",
+                "message": "Please upload your weekly medicine stock sheet.",
+                "include_store_links": True,
+                "attach_qr": True,
+            },
+            format="json",
+        )
+        self.assertEqual(broadcast_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(broadcast_resp.data["sent_count"], 2)
+        self.assertEqual(len(mail.outbox), 2)
+        sent_bodies = "\n".join(m.body for m in mail.outbox)
+        self.assertIn("Please upload your weekly medicine stock sheet.", sent_bodies)
+        self.assertIn("/DEMOMEDICALSTORE/home", sent_bodies)
+        self.assertIn("/BHAGWATIMEDICALSTORE/home", sent_bodies)
+        self.assertIn("support@reconmart.com", sent_bodies)
+        self.assertEqual(mail.outbox[0].reply_to, ["support@reconmart.com"])
+        self.assertEqual(len(mail.outbox[0].attachments), 1)
+
+        # Single-store send
+        mail.outbox.clear()
+        single_resp = self.client.post(
+            "/api/platform/send-email/",
+            {
+                "audience": "single",
+                "pharmacy_id": self.demo_store.id,
+                "subject": "Store Specific Update",
+                "message": "Only for Demo store.",
+                "include_store_links": False,
+                "attach_qr": False,
+            },
+            format="json",
+        )
+        self.assertEqual(single_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(single_resp.data["sent_count"], 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(len(mail.outbox[0].attachments), 0)

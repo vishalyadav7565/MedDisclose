@@ -1206,10 +1206,10 @@ export function LandingPage() {
                 <li className="flex items-center gap-2">
                   <Mail className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
                   <a
-                    href={`mailto:${pricing.support_email || "support@reconmart.in"}`}
+                    href={`mailto:${pricing.support_email || "support@reconmart.com"}`}
                     className="hover:text-emerald-300"
                   >
-                    {pricing.support_email || "support@reconmart.in"}
+                    {pricing.support_email || "support@reconmart.com"}
                   </a>
                 </li>
                 {pricing.support_phone && (
@@ -1308,7 +1308,7 @@ export function LandingPage() {
                     counter QR standee?
                   </p>
                   <p className="font-bold text-slate-900">
-                    Email: {pricing.support_email || "support@reconmart.in"}
+                    Email: {pricing.support_email || "support@reconmart.com"}
                   </p>
                   {pricing.support_phone && (
                     <p className="font-bold text-slate-900">

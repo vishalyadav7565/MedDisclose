@@ -59,7 +59,7 @@ export function BlockedSupportBox({
     supportEmail ||
     fallbackContact?.support_email ||
     DEFAULT_PLATFORM_PRICING.support_email ||
-    "support@reconmart.in"
+    "support@reconmart.com"
   ).trim();
   const phone = (
     supportPhone ||

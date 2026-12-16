@@ -70,6 +70,12 @@ class BrevoAPIEmailBackend(BaseEmailBackend):
                 for n, a in (parseaddr(item) for item in message.bcc)
                 if a
             ]
+        if getattr(message, "reply_to", None):
+            r_name, r_email = parseaddr(message.reply_to[0])
+            if r_email:
+                payload["replyTo"] = (
+                    {"name": r_name, "email": r_email} if r_name else {"email": r_email}
+                )
 
         html_content = None
         for alt_content, mimetype in getattr(message, "alternatives", []) or []:

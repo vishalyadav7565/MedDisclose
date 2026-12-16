@@ -10,7 +10,7 @@ export const DEFAULT_PLATFORM_PRICING = {
   managed_annual_price: 9999,
   managed_description:
     "Automated stock updates plus dedicated weekly updates handled by ReconMart team.",
-  support_email: "support@reconmart.in",
+  support_email: "support@reconmart.com",
   support_phone: "",
   support_whatsapp: "",
 };
@@ -276,7 +276,7 @@ export async function submitPublicSupportRequest(payload) {
   if (!isDjangoApiConfigured) {
     return {
       detail:
-        "Support message recorded (demo preview). Email support@reconmart.in for live assistance.",
+        "Support message recorded (demo preview). Email support@reconmart.com for live assistance.",
       ticket: { id: Date.now(), ...payload, status: "OPEN" },
     };
   }
@@ -318,5 +318,21 @@ export async function deletePlatformSupportRequest(ticketId) {
   return djangoFetch(`/api/platform/support-requests/${ticketId}/`, {
     method: "DELETE",
     auth: true,
+  });
+}
+
+export async function sendPlatformBroadcastEmail(payload) {
+  if (!isDjangoApiConfigured) {
+    return {
+      detail: "Preview mode: broadcast email simulated.",
+      sent_count: 1,
+      skipped_count: 0,
+      failed: [],
+    };
+  }
+  return djangoFetch("/api/platform/send-email/", {
+    method: "POST",
+    auth: true,
+    body: payload,
   });
 }

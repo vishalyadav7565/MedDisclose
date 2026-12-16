@@ -25,6 +25,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Send,
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
@@ -50,6 +51,7 @@ import {
   fetchPlatformPharmacyDetail,
   fetchPlatformSupportRequests,
   regeneratePlatformPharmacyQr,
+  sendPlatformBroadcastEmail,
   sendPlatformPharmacyEmail,
   updatePlatformPharmacy,
   updatePlatformPopup,
@@ -117,6 +119,18 @@ export function MedDiscloseAdminPage() {
   // Blocked QR Support Requests state
   const [supportRequests, setSupportRequests] = useState([]);
   const [busyTicketId, setBusyTicketId] = useState(null);
+
+  // Admin Email Center (Broadcast / Custom Info Mail) state
+  const [emailDraft, setEmailDraft] = useState({
+    audience: "all",
+    pharmacy_id: "",
+    subject: "",
+    message: "",
+    include_store_links: true,
+    attach_qr: false,
+  });
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
+  const [broadcastResult, setBroadcastResult] = useState(null);
 
   const planLabels = useMemo(
     () => ({
@@ -376,6 +390,44 @@ export function MedDiscloseAdminPage() {
     }
   };
 
+  const handleSendBroadcastEmail = async (e) => {
+    e.preventDefault();
+    setSendingBroadcast(true);
+    setBroadcastResult(null);
+    setPageError("");
+    setToast("");
+    try {
+      const payload = {
+        audience: emailDraft.audience,
+        subject: emailDraft.subject.trim(),
+        message: emailDraft.message.trim(),
+        include_store_links: Boolean(emailDraft.include_store_links),
+        attach_qr: Boolean(emailDraft.attach_qr),
+      };
+      if (emailDraft.audience === "single") {
+        payload.pharmacy_id = Number(emailDraft.pharmacy_id);
+      }
+      const res = await sendPlatformBroadcastEmail(payload);
+      setBroadcastResult(res);
+      setToast(res?.detail || "Email sent successfully.");
+    } catch (err) {
+      setPageError(err?.message || "Failed to send email.");
+    } finally {
+      setSendingBroadcast(false);
+    }
+  };
+
+  const openEmailComposerForStore = (store) => {
+    setSelectedDetail(null);
+    setEmailDraft((prev) => ({
+      ...prev,
+      audience: "single",
+      pharmacy_id: String(store.id),
+    }));
+    setBroadcastResult(null);
+    setActiveTab("email");
+  };
+
   const openManageModal = async (store) => {
     setSelectedDetail({ pharmacy: store, medicines: [], logs: [] });
     setEditDraft({
@@ -518,6 +570,33 @@ export function MedDiscloseAdminPage() {
   const overdueStores = useMemo(
     () => pharmacies.filter((p) => !p.is_weekly_compliant),
     [pharmacies]
+  );
+
+  const matchingEmailStores = useMemo(() => {
+    return pharmacies.filter((p) => {
+      if (emailDraft.audience === "single") {
+        return String(p.id) === String(emailDraft.pharmacy_id);
+      }
+      if (emailDraft.audience === "active") return p.is_active;
+      if (emailDraft.audience === "blocked") return !p.is_active;
+      if (emailDraft.audience === "overdue") return !p.is_weekly_compliant;
+      if (emailDraft.audience === "trial") return p.plan_type === "TRIAL";
+      if (emailDraft.audience === "retail_annual") {
+        return p.plan_type === "RETAIL_ANNUAL";
+      }
+      if (emailDraft.audience === "hospital_annual") {
+        return p.plan_type === "HOSPITAL_ANNUAL";
+      }
+      return true;
+    });
+  }, [pharmacies, emailDraft.audience, emailDraft.pharmacy_id]);
+
+  const matchingEmailRecipientsCount = useMemo(
+    () =>
+      matchingEmailStores.filter(
+        (p) => (p.email || p.owner_email || "").trim().length > 0
+      ).length,
+    [matchingEmailStores]
   );
 
   if (authLoading) {
@@ -949,6 +1028,19 @@ export function MedDiscloseAdminPage() {
                 {supportRequests.filter((t) => t.status === "OPEN").length} open
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("email")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "email"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Mail className="h-4 w-4" />
+            <span>Send Email</span>
           </button>
         </div>
 
@@ -1544,14 +1636,14 @@ export function MedDiscloseAdminPage() {
                     </label>
                     <input
                       type="email"
-                      value={pricingDraft.support_email ?? "support@reconmart.in"}
+                      value={pricingDraft.support_email ?? "support@reconmart.com"}
                       onChange={(e) =>
                         setPricingDraft({
                           ...pricingDraft,
                           support_email: e.target.value,
                         })
                       }
-                      placeholder="support@reconmart.in"
+                      placeholder="support@reconmart.com"
                       className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
                     />
                   </div>
@@ -2073,6 +2165,300 @@ export function MedDiscloseAdminPage() {
             )}
           </section>
         )}
+
+        {/* TAB 6: SEND INFORMATION & PORTAL EMAIL TO STORES */}
+        {activeTab === "email" && (
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <form
+              onSubmit={handleSendBroadcastEmail}
+              className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7 sm:p-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
+                    Send Information Email to Registered Users
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Broadcast important announcements, compliance updates, or custom information to every registered pharmacy/hospital store (or a specific group).
+                  </p>
+                </div>
+                <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-extrabold text-emerald-900">
+                  {matchingEmailRecipientsCount} recipient(s)
+                </span>
+              </div>
+
+              {/* Audience & Single Store Selector */}
+              <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Send To (Recipients) *
+                  </label>
+                  <select
+                    value={emailDraft.audience}
+                    onChange={(e) =>
+                      setEmailDraft({
+                        ...emailDraft,
+                        audience: e.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  >
+                    <option value="all">
+                      All Registered Stores ({pharmacies.length})
+                    </option>
+                    <option value="active">Active Stores Only (QR Live)</option>
+                    <option value="blocked">Blocked Stores Only (QR Off)</option>
+                    <option value="overdue">Weekly Stock Overdue Stores</option>
+                    <option value="trial">Free Trial Plan Stores</option>
+                    <option value="retail_annual">
+                      {planLabels.RETAIL_ANNUAL} Stores
+                    </option>
+                    <option value="hospital_annual">
+                      {planLabels.HOSPITAL_ANNUAL} Stores
+                    </option>
+                    <option value="single">Single Specific Store</option>
+                  </select>
+                </div>
+
+                {emailDraft.audience === "single" && (
+                  <div>
+                    <label className="block font-bold text-slate-700">
+                      Select Store *
+                    </label>
+                    <select
+                      required
+                      value={emailDraft.pharmacy_id}
+                      onChange={(e) =>
+                        setEmailDraft({
+                          ...emailDraft,
+                          pharmacy_id: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                    >
+                      <option value="">-- Choose Store --</option>
+                      {pharmacies.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.owner_email || p.email || "no email"})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Quick Info Templates */}
+              <div className="space-y-1.5 text-xs">
+                <span className="block font-bold text-slate-700">
+                  Quick Information Templates
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEmailDraft((prev) => ({
+                        ...prev,
+                        subject: "ReconMart Weekly Medicine Stock Update Reminder",
+                        message:
+                          "Please log in to your ReconMart Store Backpanel and upload this week's updated medicine stock & PTR/PTC CSV/Excel sheet to stay 100% UPFSDA compliant.",
+                        include_store_links: true,
+                      }))
+                    }
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    Weekly Stock Reminder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEmailDraft((prev) => ({
+                        ...prev,
+                        subject: "Your ReconMart Portal Login, QR Standee & Store Info",
+                        message:
+                          "Here are your official ReconMart store access links, drug license summary, and public Counter QR portal details for your pharmacy.",
+                        include_store_links: true,
+                        attach_qr: true,
+                      }))
+                    }
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    Store Portal + QR Details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEmailDraft((prev) => ({
+                        ...prev,
+                        subject: "ReconMart Annual Compliance Plans & Offer Update",
+                        message: `Upgrade or renew your ReconMart compliance plan today:\n• ${pricingDraft.self_update_plan_name}: ₹${formatInrNum(
+                          pricingDraft.self_update_annual_price
+                        )}/year\n• ${pricingDraft.managed_plan_name}: ₹${formatInrNum(
+                          pricingDraft.managed_annual_price
+                        )}/year\n\nReply to this email or contact ${
+                          pricingDraft.support_email || "support@reconmart.com"
+                        } for onboarding help.`,
+                        include_store_links: true,
+                      }))
+                    }
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    Plan &amp; Offer Notice
+                  </button>
+                </div>
+              </div>
+
+              {/* Subject & Information Message */}
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Email Subject *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={emailDraft.subject}
+                    onChange={(e) =>
+                      setEmailDraft({ ...emailDraft, subject: e.target.value })
+                    }
+                    placeholder="e.g. Important UPFSDA Compliance Notice / ReconMart Store Details"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700">
+                    Information / Message Body *
+                  </label>
+                  <textarea
+                    rows={5}
+                    required
+                    value={emailDraft.message}
+                    onChange={(e) =>
+                      setEmailDraft({ ...emailDraft, message: e.target.value })
+                    }
+                    placeholder="Write the information or announcement you want every selected store user to receive..."
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Options */}
+              <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                <label className="flex cursor-pointer items-center gap-2 font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(emailDraft.include_store_links)}
+                    onChange={(e) =>
+                      setEmailDraft({
+                        ...emailDraft,
+                        include_store_links: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                  />
+                  <span>
+                    Include each user&apos;s Store Info (Store Name, License, Status, Backpanel &amp; Public QR URL)
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2 font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(emailDraft.attach_qr)}
+                    onChange={(e) =>
+                      setEmailDraft({
+                        ...emailDraft,
+                        attach_qr: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                  />
+                  <span>Attach each store&apos;s Counter QR Code PNG</span>
+                </label>
+              </div>
+
+              {broadcastResult && (
+                <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
+                  <p className="font-extrabold">{broadcastResult.detail}</p>
+                  {(broadcastResult.failed || []).length > 0 && (
+                    <ul className="mt-1.5 list-disc pl-4 text-[11px] text-rose-800">
+                      {broadcastResult.failed.map((f, idx) => (
+                        <li key={idx}>
+                          {f.store} ({f.email}): {f.error}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={sendingBroadcast || matchingEmailRecipientsCount === 0}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {sendingBroadcast ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  <span>
+                    Send Email to {matchingEmailRecipientsCount} User(s)
+                  </span>
+                </button>
+              </div>
+            </form>
+
+            {/* Recipients Preview Sidebar */}
+            <div className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5 sm:p-6">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                  Recipient Preview ({matchingEmailStores.length})
+                </h3>
+                <span className="text-[11px] font-bold text-emerald-700">
+                  {matchingEmailRecipientsCount} with email
+                </span>
+              </div>
+
+              {matchingEmailStores.length === 0 ? (
+                <p className="py-10 text-center text-xs text-slate-500">
+                  No stores match this audience filter.
+                </p>
+              ) : (
+                <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1 text-xs">
+                  {matchingEmailStores.map((store) => {
+                    const targetEmail = store.email || store.owner_email || "";
+                    return (
+                      <div
+                        key={store.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-extrabold text-slate-900">
+                            {store.name}
+                          </p>
+                          <p className="truncate font-mono text-[11px] text-slate-600">
+                            {targetEmail || "No email on file"}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            store.is_active
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-rose-100 text-rose-800"
+                          }`}
+                        >
+                          {store.is_active ? "Active" : "Blocked"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
       </main>
 
       {/* Store Inspect & Edit Modal */}
@@ -2188,6 +2574,14 @@ export function MedDiscloseAdminPage() {
                     >
                       <Mail className="h-3 w-3" />
                       <span>Email Owner</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEmailComposerForStore(selectedDetail.pharmacy)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100"
+                    >
+                      <Send className="h-3 w-3" />
+                      <span>Custom Info Mail</span>
                     </button>
                   </div>
                 </div>

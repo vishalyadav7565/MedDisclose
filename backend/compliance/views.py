@@ -14,6 +14,7 @@ from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.html import escape
 from openpyxl import Workbook
 import pandas as pd
 from rest_framework import filters, generics, status
@@ -40,6 +41,7 @@ from .serializers import (
     PharmacyDirectorySerializer,
     PharmacyPublicDetailSerializer,
     PlatformPharmacySerializer,
+    PlatformBroadcastEmailSerializer,
     PlatformPricingSerializer,
     PlatformStockLogSerializer,
     RegisterPharmacySerializer,
@@ -160,6 +162,30 @@ def _issue_tokens_for_user(user) -> dict:
     }
 
 
+def _get_support_contact():
+    settings_obj = PlatformSettings.get_solo()
+    support_email = (settings_obj.support_email or "support@reconmart.com").strip()
+    if support_email == "support@reconmart.in":
+        support_email = "support@reconmart.com"
+    support_phone = (settings_obj.support_phone or "").strip()
+    support_whatsapp = (settings_obj.support_whatsapp or "").strip()
+    return support_email, support_phone, support_whatsapp
+
+
+def _support_contact_footer():
+    support_email, support_phone, _ = _get_support_contact()
+    phone_text = f" | Phone: {support_phone}" if support_phone else ""
+    text_footer = f"\nNeed help? Contact ReconMart Support: {support_email}{phone_text}"
+    phone_html = f" • Phone: <strong>{escape(support_phone)}</strong>" if support_phone else ""
+    html_footer = (
+        f"<p style='font-size:12px;color:#475569;margin-top:16px;border-top:1px solid #e2e8f0;padding-top:12px'>"
+        f"Need help? Contact ReconMart Support: "
+        f"<a href='mailto:{escape(support_email)}' style='color:#047857;font-weight:700'>{escape(support_email)}</a>"
+        f"{phone_html}</p>"
+    )
+    return support_email, text_footer, html_footer
+
+
 def _send_pharmacy_portal_email(
     pharmacy: Pharmacy, recipient_email: str = "", request=None
 ) -> bool:
@@ -200,6 +226,7 @@ def _send_pharmacy_portal_email(
         if pharmacy.second_license_no
         else ""
     )
+    support_email, support_text_footer, support_html_footer = _support_contact_footer()
     text_body = (
         f"Namaste {pharmacy.license_holder_name},\n\n"
         f"Your pharmacy '{pharmacy.name}' is now live on ReconMart (UPFSDA Order 01/10/2026).\n\n"
@@ -217,6 +244,7 @@ def _send_pharmacy_portal_email(
         f"- Store Slug: {pharmacy.slug}\n"
         f"- Location: {pharmacy.district}, {pharmacy.state} {pharmacy.pincode}\n\n"
         f"Your generated Counter QR Code PNG is attached to this email.\n"
+        f"{support_text_footer}\n"
     )
     html_body = (
         f"<div style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#0f172a'>"
@@ -230,6 +258,7 @@ def _send_pharmacy_portal_email(
         f"</div>"
         f"<p style='font-size:13px;color:#475569'>License: <strong>{pharmacy.license_no}</strong>{second_license_html}{hospital_html} | Store Slug: <strong>{pharmacy.slug}</strong></p>"
         f"<p style='font-size:13px;color:#475569'>Your printable Counter QR Code PNG is attached to this email.</p>"
+        f"{support_html_footer}"
         f"</div>"
     )
 
@@ -238,6 +267,7 @@ def _send_pharmacy_portal_email(
         body=text_body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[target_email],
+        reply_to=[support_email],
     )
     msg.attach_alternative(html_body, "text/html")
 
@@ -296,7 +326,7 @@ class PublicPharmacyDirectoryView(generics.ListAPIView):
 
 
 def _blocked_store_response(pharmacy: Pharmacy) -> Response:
-    settings_obj = PlatformSettings.get_solo()
+    support_email, support_phone, support_whatsapp = _get_support_contact()
     resp = Response(
         {
             "detail": (
@@ -309,9 +339,9 @@ def _blocked_store_response(pharmacy: Pharmacy) -> Response:
             "slug": pharmacy.slug,
             "block_reason": pharmacy.block_reason or "",
             "blocked_at": pharmacy.blocked_at,
-            "support_email": settings_obj.support_email or "support@reconmart.in",
-            "support_phone": settings_obj.support_phone or "",
-            "support_whatsapp": settings_obj.support_whatsapp or "",
+            "support_email": support_email,
+            "support_phone": support_phone,
+            "support_whatsapp": support_whatsapp,
         },
         status=status.HTTP_403_FORBIDDEN,
     )
@@ -425,12 +455,14 @@ class SendEmailOTPView(APIView):
             expires_at=timezone.now() + timedelta(minutes=expiry_minutes),
         )
 
+        support_email, support_text_footer, support_html_footer = _support_contact_footer()
         subject = "ReconMart — Your Pharmacy Registration Verification OTP"
         text_body = (
             f"Namaste,\n\n"
             f"Your 6-digit verification OTP for ReconMart pharmacy registration is: {code}\n\n"
             f"This OTP is valid for {expiry_minutes} minutes.\n"
             f"If you did not request this code, you can ignore this email.\n"
+            f"{support_text_footer}\n"
         )
         html_body = (
             f"<div style='font-family:Arial,sans-serif;max-width:540px;margin:0 auto;color:#0f172a'>"
@@ -440,6 +472,7 @@ class SendEmailOTPView(APIView):
             f"<span style='font-family:monospace;font-size:28px;font-weight:800;letter-spacing:6px;color:#065f46'>{code}</span>"
             f"</div>"
             f"<p style='font-size:12px;color:#64748b'>Valid for {expiry_minutes} minutes. Do not share this code with anyone.</p>"
+            f"{support_html_footer}"
             f"</div>"
         )
 
@@ -449,6 +482,7 @@ class SendEmailOTPView(APIView):
                 body=text_body,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 to=[email],
+                reply_to=[support_email],
             )
             msg.attach_alternative(html_body, "text/html")
             msg.send(fail_silently=False)
@@ -1359,9 +1393,7 @@ class PublicSupportRequestView(APIView):
 
         # Best-effort email notification to ReconMart support inbox
         try:
-            support_email = (
-                PlatformSettings.get_solo().support_email or "support@reconmart.in"
-            ).strip()
+            support_email, _, _ = _get_support_contact()
             if support_email and (
                 getattr(settings, "BREVO_API_KEY", "")
                 or getattr(settings, "EMAIL_HOST", "")
@@ -1426,3 +1458,212 @@ class PlatformSupportRequestDetailView(APIView):
         ticket = get_object_or_404(SupportRequest, pk=pk)
         ticket.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _resolve_frontend_base(request=None) -> str:
+    explicit_frontend = os.getenv("FRONTEND_URL", "").strip()
+    if explicit_frontend:
+        return explicit_frontend.rstrip("/")
+    if request is not None and request.get_host() not in ("testserver",):
+        return request.build_absolute_uri("/").rstrip("/")
+    return getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+
+
+def _send_custom_store_info_email(
+    pharmacy: Pharmacy,
+    recipient_email: str,
+    subject: str,
+    message: str,
+    include_store_links: bool = True,
+    attach_qr: bool = False,
+    request=None,
+):
+    frontend_base = _resolve_frontend_base(request)
+    public_url = f"{frontend_base}/{pharmacy.slug}/home"
+    backpanel_url = f"{frontend_base}/admin"
+    login_url = f"{frontend_base}/login"
+    standee_url = f"{frontend_base}/admin/standee"
+
+    holder_or_store = pharmacy.license_holder_name or pharmacy.name
+    status_label = "Active (QR Live)" if pharmacy.is_active else "Blocked (QR Disabled)"
+    hospital_line = (
+        f"- Hospital Name: {pharmacy.hospital_name}\n" if pharmacy.hospital_name else ""
+    )
+    second_license_line = (
+        f"- Second License No.: {pharmacy.second_license_no}\n"
+        if pharmacy.second_license_no
+        else ""
+    )
+
+    store_text_block = ""
+    store_html_block = ""
+    if include_store_links:
+        store_text_block = (
+            f"\n\n--- Your ReconMart Store Details ---\n"
+            f"- Store Name: {pharmacy.name}\n"
+            f"{hospital_line}"
+            f"- Store Code / Slug: {pharmacy.slug}\n"
+            f"- Drug License No.: {pharmacy.license_no}\n"
+            f"{second_license_line}"
+            f"- Portal Status: {status_label}\n"
+            f"- Store Backpanel: {backpanel_url}\n"
+            f"- Login Page: {login_url}\n"
+            f"- Counter QR Standee: {standee_url}\n"
+            f"- Public Customer QR URL: {public_url}\n"
+        )
+        hospital_html_row = (
+            f"<p style='margin:0 0 6px'><strong>Hospital:</strong> {escape(pharmacy.hospital_name)}</p>"
+            if pharmacy.hospital_name
+            else ""
+        )
+        second_lic_html_row = (
+            f"<p style='margin:0 0 6px'><strong>Second License:</strong> {escape(pharmacy.second_license_no)}</p>"
+            if pharmacy.second_license_no
+            else ""
+        )
+        store_html_block = (
+            "<div style='background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:16px;margin:18px 0'>"
+            f"<p style='margin:0 0 8px;color:#065f46;font-weight:700'>Your ReconMart Store Information ({escape(pharmacy.slug)})</p>"
+            f"<p style='margin:0 0 6px'><strong>Store Name:</strong> {escape(pharmacy.name)}</p>"
+            f"{hospital_html_row}"
+            f"<p style='margin:0 0 6px'><strong>Drug License No.:</strong> {escape(pharmacy.license_no)}</p>"
+            f"{second_lic_html_row}"
+            f"<p style='margin:0 0 6px'><strong>Status:</strong> {escape(status_label)}</p>"
+            f"<p style='margin:0 0 6px'><strong>Owner Backpanel:</strong> <a href='{escape(backpanel_url)}'>{escape(backpanel_url)}</a></p>"
+            f"<p style='margin:0 0 6px'><strong>Login Link:</strong> <a href='{escape(login_url)}'>{escape(login_url)}</a></p>"
+            f"<p style='margin:0 0 6px'><strong>QR Standee:</strong> <a href='{escape(standee_url)}'>{escape(standee_url)}</a></p>"
+            f"<p style='margin:0'><strong>Public QR Store URL:</strong> <a href='{escape(public_url)}'>{escape(public_url)}</a></p>"
+            "</div>"
+        )
+
+    support_email, support_text_footer, support_html_footer = _support_contact_footer()
+    text_body = f"Namaste {holder_or_store},\n\n{message}{store_text_block}{support_text_footer}\n\n— Team ReconMart"
+    html_message = "<br/>".join(escape(message).splitlines())
+    html_body = (
+        "<div style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#0f172a'>"
+        f"<h2 style='color:#047857;margin-bottom:10px'>{escape(subject)}</h2>"
+        f"<p style='font-size:14px;color:#334155'>Namaste <strong>{escape(holder_or_store)}</strong>,</p>"
+        f"<div style='font-size:14px;line-height:1.6;color:#1e293b;margin:12px 0'>{html_message}</div>"
+        f"{store_html_block}"
+        f"{support_html_footer}"
+        "<p style='font-size:12px;color:#64748b;margin-top:8px'>Sent by ReconMart Compliance Portal.</p>"
+        "</div>"
+    )
+
+    msg = EmailMultiAlternatives(
+        subject=subject,
+        body=text_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[recipient_email],
+        reply_to=[support_email],
+    )
+    msg.attach_alternative(html_body, "text/html")
+
+    if attach_qr:
+        if not pharmacy.qr_code:
+            pharmacy._generate_qr_code_image()
+            pharmacy.save(update_fields=["qr_code", "updated_at"])
+        if pharmacy.qr_code:
+            try:
+                with pharmacy.qr_code.open("rb") as fh:
+                    msg.attach(f"{pharmacy.slug}_counter_qr.png", fh.read(), "image/png")
+            except Exception:
+                pass
+
+    msg.send(fail_silently=False)
+
+
+class PlatformBroadcastEmailView(APIView):
+    """POST /api/platform/send-email/ — Send custom info & portal emails to registered users/stores."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request):
+        serializer = PlatformBroadcastEmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        audience = data["audience"]
+        qs = Pharmacy.objects.select_related("owner").order_by("id")
+        cutoff = timezone.now() - timedelta(days=7)
+
+        if audience == "single":
+            qs = qs.filter(pk=data["pharmacy_id"])
+        elif audience == "active":
+            qs = qs.filter(is_active=True)
+        elif audience == "blocked":
+            qs = qs.filter(is_active=False)
+        elif audience == "overdue":
+            qs = qs.filter(
+                Q(last_stock_updated_at__isnull=True) | Q(last_stock_updated_at__lt=cutoff)
+            )
+        elif audience == "trial":
+            qs = qs.filter(plan_type=Pharmacy.PlanType.TRIAL)
+        elif audience == "retail_annual":
+            qs = qs.filter(plan_type=Pharmacy.PlanType.RETAIL_ANNUAL)
+        elif audience == "hospital_annual":
+            qs = qs.filter(plan_type=Pharmacy.PlanType.HOSPITAL_ANNUAL)
+
+        stores = list(qs)
+        if audience == "single" and not stores:
+            return Response(
+                {"detail": "Selected pharmacy store not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        sent_count = 0
+        skipped_count = 0
+        failed = []
+        seen_emails = set()
+
+        for pharmacy in stores:
+            recipient = (pharmacy.email or getattr(pharmacy.owner, "email", "") or "").strip()
+            if not recipient:
+                skipped_count += 1
+                continue
+            if not data["include_store_links"]:
+                email_key = recipient.lower()
+                if email_key in seen_emails:
+                    skipped_count += 1
+                    continue
+                seen_emails.add(email_key)
+
+            try:
+                _send_custom_store_info_email(
+                    pharmacy=pharmacy,
+                    recipient_email=recipient,
+                    subject=data["subject"],
+                    message=data["message"],
+                    include_store_links=data["include_store_links"],
+                    attach_qr=data["attach_qr"],
+                    request=request,
+                )
+                sent_count += 1
+            except Exception as exc:
+                failed.append({"store": pharmacy.name, "email": recipient, "error": str(exc)})
+
+        if sent_count == 0 and failed:
+            return Response(
+                {
+                    "detail": f"Email delivery failed: {failed[0]['error']}",
+                    "sent_count": 0,
+                    "skipped_count": skipped_count,
+                    "failed": failed,
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(
+            {
+                "detail": (
+                    f"Sent email to {sent_count} store(s)"
+                    + (f" ({skipped_count} skipped without email)" if skipped_count else "")
+                    + (f" ({len(failed)} failed)" if failed else "")
+                    + "."
+                ),
+                "sent_count": sent_count,
+                "skipped_count": skipped_count,
+                "failed": failed,
+            },
+            status=status.HTTP_200_OK,
+        )
