@@ -277,8 +277,16 @@ if not BREVO_API_KEY and EMAIL_HOST_PASSWORD.startswith("xkeysib-"):
     BREVO_API_KEY = EMAIL_HOST_PASSWORD
 
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() in ("1", "true", "yes")
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("1", "true", "yes")
+if EMAIL_USE_SSL:
+    EMAIL_USE_TLS = False
+elif EMAIL_PORT == 465 and "EMAIL_USE_TLS" not in os.environ:
+    EMAIL_USE_SSL = True
+    EMAIL_USE_TLS = False
+else:
+    EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() in ("1", "true", "yes")
+    if EMAIL_USE_TLS:
+        EMAIL_USE_SSL = False
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "15"))
 
 if BREVO_API_KEY:
@@ -289,7 +297,7 @@ else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 DEFAULT_FROM_EMAIL = os.getenv(
-    "DEFAULT_FROM_EMAIL", "ReconMart <noreply@reconmart.in>"
+    "DEFAULT_FROM_EMAIL", "ReconMart <noreply@reconmart.com>"
 )
 OTP_EXPIRY_MINUTES = int(os.getenv("OTP_EXPIRY_MINUTES", "10"))
 
