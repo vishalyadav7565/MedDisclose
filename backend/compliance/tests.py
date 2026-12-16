@@ -947,3 +947,24 @@ class MedDiscloseBackendTests(APITestCase):
             format="json",
         )
         self.assertEqual(paused_resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    def test_public_store_medicines_csv_and_xlsx_export(self):
+        csv_resp = self.client.get(
+            f"/api/public/store/{self.demo_store.slug}/medicines/export/?export=csv"
+        )
+        self.assertEqual(csv_resp.status_code, status.HTTP_200_OK)
+        self.assertIn("text/csv", csv_resp["Content-Type"])
+        csv_text = csv_resp.content.decode("utf-8-sig")
+        self.assertIn("Brand Name", csv_text)
+        self.assertIn("PTC (INR)", csv_text)
+
+        xlsx_resp = self.client.get(
+            f"/api/public/store/{self.demo_store.slug}/medicines/export/?export=xlsx"
+        )
+        self.assertEqual(xlsx_resp.status_code, status.HTTP_200_OK)
+        self.assertIn(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            xlsx_resp["Content-Type"],
+        )
+        # XLSX files are ZIP archives starting with PK
+        self.assertTrue(xlsx_resp.content.startswith(b"PK"))

@@ -371,6 +371,32 @@ class PublicStoreDetailView(APIView):
         return resp
 
 
+def _filter_store_medicines(pharmacy: Pharmacy, query_params):
+    """Apply public medicine ledger search/category/manufacturer/stock filters."""
+    qs = MedicineStock.objects.filter(pharmacy=pharmacy)
+    search = (query_params.get("search") or "").strip()
+    manufacturer = (query_params.get("manufacturer") or "").strip()
+    category = (query_params.get("category") or "").strip()
+    in_stock = (query_params.get("in_stock") or "").strip().lower()
+
+    if search:
+        qs = qs.filter(
+            Q(brand_name__icontains=search)
+            | Q(generic_drug_name__icontains=search)
+            | Q(manufacturer_name__icontains=search)
+            | Q(batch_number__icontains=search)
+        )
+    if manufacturer and manufacturer.lower() != "all manufacturers":
+        qs = qs.filter(manufacturer_name__iexact=manufacturer)
+    if category and category.lower() != "all medicines":
+        qs = qs.filter(category__iexact=category)
+    if in_stock in ("true", "1", "yes"):
+        qs = qs.filter(in_stock=True)
+    elif in_stock in ("false", "0", "no"):
+        qs = qs.filter(in_stock=False)
+    return qs
+
+
 class PublicStoreMedicinesView(generics.ListAPIView):
     """GET /api/public/store/<slug>/medicines/ — Paginated & searchable medicine list."""
 
@@ -404,30 +430,111 @@ class PublicStoreMedicinesView(generics.ListAPIView):
         pharmacy = self._get_store()
         if not pharmacy.is_active:
             return MedicineStock.objects.none()
-        qs = MedicineStock.objects.filter(pharmacy=pharmacy)
+        return _filter_store_medicines(pharmacy, self.request.query_params)
 
-        search = (self.request.query_params.get("search") or "").strip()
-        manufacturer = (self.request.query_params.get("manufacturer") or "").strip()
-        category = (self.request.query_params.get("category") or "").strip()
-        in_stock = (self.request.query_params.get("in_stock") or "").strip().lower()
 
-        if search:
-            qs = qs.filter(
-                Q(brand_name__icontains=search)
-                | Q(generic_drug_name__icontains=search)
-                | Q(manufacturer_name__icontains=search)
-                | Q(batch_number__icontains=search)
+class PublicStoreMedicinesExportView(APIView):
+    """GET /api/public/store/<slug>/medicines/export/?export=csv|xlsx — Download store stock ledger."""
+
+    permission_classes = [AllowAny]
+
+    HEADERS = [
+        "S.No.",
+        "Brand Name",
+        "Company / Manufacturer",
+        "Generic / Salt",
+        "Batch No.",
+        "Expiry Date",
+        "MRP (INR)",
+        "PTR (INR)",
+        "PTC (INR)",
+        "Category",
+        "Stock Status",
+    ]
+
+    ALLOWED_ORDERING = {
+        "brand_name",
+        "-brand_name",
+        "manufacturer_name",
+        "-manufacturer_name",
+        "generic_drug_name",
+        "-generic_drug_name",
+        "batch_number",
+        "-batch_number",
+        "expiry_date",
+        "-expiry_date",
+        "ptr_price",
+        "-ptr_price",
+        "ptc_price",
+        "-ptc_price",
+        "mrp_price",
+        "-mrp_price",
+    }
+
+    def get(self, request, slug):
+        pharmacy = get_object_or_404(Pharmacy, slug__iexact=slug.strip())
+        if not pharmacy.is_active:
+            return _blocked_store_response(pharmacy)
+
+        qs = _filter_store_medicines(pharmacy, request.query_params)
+        ordering = (request.query_params.get("ordering") or "brand_name").strip()
+        qs = qs.order_by(ordering if ordering in self.ALLOWED_ORDERING else "brand_name")
+
+        export_type = (
+            request.query_params.get("export")
+            or request.query_params.get("file_format")
+            or "csv"
+        ).strip().lower()
+
+        rows = []
+        for idx, med in enumerate(qs, start=1):
+            rows.append(
+                [
+                    idx,
+                    med.brand_name,
+                    med.manufacturer_name,
+                    med.generic_drug_name,
+                    med.batch_number or "",
+                    med.expiry_date.strftime("%m/%y") if med.expiry_date else "",
+                    float(med.mrp_price) if med.mrp_price is not None else "",
+                    float(med.ptr_price),
+                    float(med.ptc_price),
+                    med.category or "",
+                    "Available" if med.in_stock else "Out of Stock",
+                ]
             )
-        if manufacturer and manufacturer.lower() != "all manufacturers":
-            qs = qs.filter(manufacturer_name__iexact=manufacturer)
-        if category and category.lower() != "all medicines":
-            qs = qs.filter(category__iexact=category)
-        if in_stock in ("true", "1", "yes"):
-            qs = qs.filter(in_stock=True)
-        elif in_stock in ("false", "0", "no"):
-            qs = qs.filter(in_stock=False)
 
-        return qs
+        safe_slug = re.sub(r"[^A-Za-z0-9_-]", "", pharmacy.slug) or "store"
+
+        if export_type == "xlsx":
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "Medicine Stock Ledger"
+            ws.append(self.HEADERS)
+            for row in rows:
+                ws.append(row)
+            output = BytesIO()
+            wb.save(output)
+            output.seek(0)
+
+            response = HttpResponse(
+                output.getvalue(),
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            response["Content-Disposition"] = (
+                f'attachment; filename="{safe_slug}_medicine_stock.xlsx"'
+            )
+            return response
+
+        response = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+        response["Content-Disposition"] = (
+            f'attachment; filename="{safe_slug}_medicine_stock.csv"'
+        )
+        writer = csv.writer(response)
+        writer.writerow(self.HEADERS)
+        for row in rows:
+            writer.writerow(row)
+        return response
 
 
 # ---------------------------------------------------------------------------
@@ -1585,15 +1692,24 @@ def _send_custom_store_info_email(
     msg.attach_alternative(html_body, "text/html")
 
     if attach_qr:
-        if not pharmacy.qr_code:
-            pharmacy._generate_qr_code_image()
-            pharmacy.save(update_fields=["qr_code", "updated_at"])
+        qr_bytes = b""
         if pharmacy.qr_code:
             try:
                 with pharmacy.qr_code.open("rb") as fh:
-                    msg.attach(f"{pharmacy.slug}_counter_qr.png", fh.read(), "image/png")
+                    qr_bytes = fh.read()
             except Exception:
-                pass
+                qr_bytes = b""
+        if not qr_bytes:
+            pharmacy._generate_qr_code_image()
+            pharmacy.save(update_fields=["qr_code", "updated_at"])
+            if pharmacy.qr_code:
+                try:
+                    with pharmacy.qr_code.open("rb") as fh:
+                        qr_bytes = fh.read()
+                except Exception:
+                    qr_bytes = b""
+        if qr_bytes:
+            msg.attach(f"{pharmacy.slug}_counter_qr.png", qr_bytes, "image/png")
 
     msg.send(fail_silently=False)
 
@@ -1638,6 +1754,7 @@ class PlatformBroadcastEmailView(APIView):
 
         sent_count = 0
         skipped_count = 0
+        sent_recipients = []
         failed = []
         seen_emails = set()
 
@@ -1664,8 +1781,11 @@ class PlatformBroadcastEmailView(APIView):
                     request=request,
                 )
                 sent_count += 1
+                sent_recipients.append({"store": pharmacy.name, "email": recipient})
             except Exception as exc:
                 failed.append({"store": pharmacy.name, "email": recipient, "error": str(exc)})
+
+        backend_name = getattr(settings, "EMAIL_BACKEND", "").rsplit(".", 1)[-1] or "Unknown"
 
         if sent_count == 0 and failed:
             return Response(
@@ -1673,22 +1793,33 @@ class PlatformBroadcastEmailView(APIView):
                     "detail": f"Email delivery failed: {failed[0]['error']}",
                     "sent_count": 0,
                     "skipped_count": skipped_count,
+                    "sent_recipients": [],
                     "failed": failed,
+                    "email_backend": backend_name,
                 },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
+        if backend_name == "ConsoleEmailBackend":
+            detail_msg = (
+                f"Simulated send to {sent_count} store(s) in console mode — set BREVO_API_KEY on server for real inbox delivery."
+            )
+        else:
+            detail_msg = (
+                f"Accepted by {backend_name} for {sent_count} store(s)"
+                + (f" ({skipped_count} skipped without email)" if skipped_count else "")
+                + (f" ({len(failed)} failed)" if failed else "")
+                + "."
+            )
+
         return Response(
             {
-                "detail": (
-                    f"Sent email to {sent_count} store(s)"
-                    + (f" ({skipped_count} skipped without email)" if skipped_count else "")
-                    + (f" ({len(failed)} failed)" if failed else "")
-                    + "."
-                ),
+                "detail": detail_msg,
                 "sent_count": sent_count,
                 "skipped_count": skipped_count,
+                "sent_recipients": sent_recipients,
                 "failed": failed,
+                "email_backend": backend_name,
             },
             status=status.HTTP_200_OK,
         )

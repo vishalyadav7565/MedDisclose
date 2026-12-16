@@ -131,6 +131,7 @@ export function MedDiscloseAdminPage() {
   });
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState(null);
+  const [broadcastError, setBroadcastError] = useState("");
 
   const planLabels = useMemo(
     () => ({
@@ -398,6 +399,7 @@ export function MedDiscloseAdminPage() {
     e.preventDefault();
     setSendingBroadcast(true);
     setBroadcastResult(null);
+    setBroadcastError("");
     setPageError("");
     setToast("");
     try {
@@ -415,7 +417,9 @@ export function MedDiscloseAdminPage() {
       setBroadcastResult(res);
       setToast(res?.detail || "Email sent successfully.");
     } catch (err) {
-      setPageError(err?.message || "Failed to send email.");
+      const msg = err?.message || "Failed to send email.";
+      setBroadcastError(msg);
+      setPageError(msg);
     } finally {
       setSendingBroadcast(false);
     }
@@ -429,6 +433,7 @@ export function MedDiscloseAdminPage() {
       pharmacy_id: String(store.id),
     }));
     setBroadcastResult(null);
+    setBroadcastError("");
     setActiveTab("email");
   };
 
@@ -2470,9 +2475,24 @@ export function MedDiscloseAdminPage() {
                 </label>
               </div>
 
+              {broadcastError && (
+                <div className="rounded-2xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-800">
+                  {broadcastError}
+                </div>
+              )}
+
               {broadcastResult && (
                 <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
                   <p className="font-extrabold">{broadcastResult.detail}</p>
+                  {(broadcastResult.sent_recipients || []).length > 0 && (
+                    <p className="mt-1 text-[11px] font-semibold text-emerald-800">
+                      Delivered to:{" "}
+                      {broadcastResult.sent_recipients
+                        .map((r) => `${r.store} (${r.email})`)
+                        .join(", ")}
+                      . Please also check Spam / Promotions if not in Primary inbox.
+                    </p>
+                  )}
                   {(broadcastResult.failed || []).length > 0 && (
                     <ul className="mt-1.5 list-disc pl-4 text-[11px] text-rose-800">
                       {broadcastResult.failed.map((f, idx) => (

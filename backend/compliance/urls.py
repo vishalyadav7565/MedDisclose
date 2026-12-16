@@ -27,6 +27,7 @@ from .views import (
     PublicPopupView,
     PublicPricingView,
     PublicStoreDetailView,
+    PublicStoreMedicinesExportView,
     PublicStoreMedicinesView,
     PublicSupportRequestView,
     RegisterPharmacyView,
@@ -71,6 +72,11 @@ urlpatterns = [
         "public/store/<slug:slug>/medicines/",
         PublicStoreMedicinesView.as_view(),
         name="public-store-medicines",
+    ),
+    path(
+        "public/store/<slug:slug>/medicines/export/",
+        PublicStoreMedicinesExportView.as_view(),
+        name="public-store-medicines-export",
     ),
     # Auth & onboarding
     path(

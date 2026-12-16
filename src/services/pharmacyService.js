@@ -1,4 +1,8 @@
-import { djangoFetch, isDjangoApiConfigured } from "../lib/djangoApi";
+import {
+  djangoApiBaseUrl,
+  djangoFetch,
+  isDjangoApiConfigured,
+} from "../lib/djangoApi";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { INITIAL_STORES } from "../data/sampleData";
 
@@ -1072,4 +1076,116 @@ export async function updateOrderStatus(id, status) {
     .update({ status })
     .eq("id", id);
   if (error) throw error;
+}
+
+const ORDERING_MAP = {
+  brandName: "brand_name",
+  manufacturerName: "manufacturer_name",
+  genericName: "generic_drug_name",
+  batchNumber: "batch_number",
+  expiryDate: "expiry_date",
+  ptr: "ptr_price",
+  ptc: "ptc_price",
+  mrp: "mrp_price",
+};
+
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function escapeCsvCell(val) {
+  const str = String(val ?? "");
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export async function downloadPublicStoreMedicines({
+  slug,
+  exportType = "csv",
+  search = "",
+  manufacturer = "All Manufacturers",
+  category = "All Medicines",
+  stockFilter = "all",
+  sortField = "brandName",
+  sortOrder = "asc",
+  medicines = [],
+}) {
+  const fmt = exportType === "xlsx" ? "xlsx" : "csv";
+  const safeSlug = normalizeSlug(slug) || "store";
+
+  if (isDjangoApiConfigured && slug) {
+    const params = new URLSearchParams({ export: fmt });
+    if (search.trim()) params.set("search", search.trim());
+    if (manufacturer && manufacturer !== "All Manufacturers") {
+      params.set("manufacturer", manufacturer);
+    }
+    if (category && category !== "All Medicines") {
+      params.set("category", category);
+    }
+    if (stockFilter === "in_stock") {
+      params.set("in_stock", "true");
+    }
+    const apiOrderField = ORDERING_MAP[sortField] || "brand_name";
+    params.set("ordering", sortOrder === "desc" ? `-${apiOrderField}` : apiOrderField);
+
+    const endpoint = `${djangoApiBaseUrl}/api/public/store/${encodeURIComponent(
+      slug
+    )}/medicines/export/?${params.toString()}`;
+
+    const resp = await fetch(endpoint);
+    if (!resp.ok) {
+      throw new Error(`Export failed (${resp.status})`);
+    }
+    const blob = await resp.blob();
+    triggerBlobDownload(blob, `${safeSlug}_medicine_stock.${fmt}`);
+    return;
+  }
+
+  // Fallback client-side export when running offline / demo mode
+  const headers = [
+    "S.No.",
+    "Brand Name",
+    "Company / Manufacturer",
+    "Generic / Salt",
+    "Batch No.",
+    "Expiry Date",
+    "MRP (INR)",
+    "PTR (INR)",
+    "PTC (INR)",
+    "Category",
+    "Stock Status",
+  ];
+  const csvLines = [
+    headers.map(escapeCsvCell).join(","),
+    ...medicines.map((med, i) =>
+      [
+        i + 1,
+        med.brandName,
+        med.manufacturerName,
+        med.genericName,
+        med.batchNumber || "",
+        med.expiryDate || "",
+        med.mrp ?? "",
+        med.ptr ?? "",
+        med.ptc ?? "",
+        med.category || "",
+        med.stockStatus || "Available",
+      ]
+        .map(escapeCsvCell)
+        .join(",")
+    ),
+  ];
+  const blob = new Blob(["\ufeff" + csvLines.join("\r\n")], {
+    type: "text/csv;charset=utf-8;",
+  });
+  triggerBlobDownload(blob, `${safeSlug}_medicine_stock.csv`);
 }

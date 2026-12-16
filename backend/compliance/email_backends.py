@@ -101,12 +101,13 @@ class BrevoAPIEmailBackend(BaseEmailBackend):
                 raw_bytes = (
                     content.encode("utf-8") if isinstance(content, str) else content
                 )
-            attachments.append(
-                {
-                    "name": filename,
-                    "content": base64.b64encode(raw_bytes).decode("ascii"),
-                }
-            )
+            if raw_bytes:
+                attachments.append(
+                    {
+                        "name": filename,
+                        "content": base64.b64encode(raw_bytes).decode("ascii"),
+                    }
+                )
         if attachments:
             payload["attachment"] = attachments
 

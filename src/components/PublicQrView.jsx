@@ -11,14 +11,19 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Download,
   ExternalLink,
   FileCheck2,
+  FileSpreadsheet,
   FileText,
   FlaskConical,
   HelpCircle,
   Home,
   LayoutGrid,
+  Loader2,
   Mail,
   MapPin,
   MessageCircle,
@@ -50,6 +55,9 @@ import {
   isImageUrl,
 } from "../data/sampleData";
 import { getPublicBaseUrl } from "../lib/supabase";
+import { downloadPublicStoreMedicines } from "../services/pharmacyService";
+
+const ITEMS_PER_PAGE = 10;
 
 const QUICK_SALTS = ["Paracetamol", "Amoxycillin", "Pantoprazole", "Telmisartan"];
 
@@ -190,6 +198,9 @@ export function PublicQrView({
   const [sortField, setSortField] = useState("brandName");
   const [sortOrder, setSortOrder] = useState("asc"); // "asc" | "desc"
   const [catalogView, setCatalogView] = useState("table"); // "table" | "grid"
+  const [currentPage, setCurrentPage] = useState(1);
+  const [exportingType, setExportingType] = useState("");
+  const [exportError, setExportError] = useState("");
 
   // Modals & Drawers
   const [certificatesOpen, setCertificatesOpen] = useState(false);
@@ -273,6 +284,72 @@ export function PublicQrView({
     } else {
       setSortField(field);
       setSortOrder("asc");
+    }
+  };
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    store.slug,
+    searchQuery,
+    selectedCategory,
+    selectedManufacturer,
+    stockFilter,
+    sortField,
+    sortOrder,
+  ]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredMedicines.length / ITEMS_PER_PAGE)
+  );
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
+  const paginatedMedicines = useMemo(
+    () =>
+      filteredMedicines.slice(startIndex, startIndex + ITEMS_PER_PAGE),
+    [filteredMedicines, startIndex]
+  );
+
+  const visiblePageNumbers = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = new Set([1, totalPages, safePage - 1, safePage, safePage + 1]);
+    return Array.from(pages)
+      .filter((p) => p >= 1 && p <= totalPages)
+      .sort((a, b) => a - b);
+  }, [totalPages, safePage]);
+
+  const handleGoToPage = (pageNum) => {
+    const next = Math.max(1, Math.min(totalPages, pageNum));
+    setCurrentPage(next);
+    const ledgerEl = document.getElementById("price-ledger");
+    if (ledgerEl) {
+      ledgerEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const handleExportMedicines = async (format) => {
+    if (exportingType || filteredMedicines.length === 0) return;
+    setExportError("");
+    setExportingType(format);
+    try {
+      await downloadPublicStoreMedicines({
+        slug: store.slug,
+        exportType: format,
+        search: searchQuery,
+        manufacturer: selectedManufacturer,
+        category: selectedCategory,
+        stockFilter,
+        sortField,
+        sortOrder,
+        medicines: filteredMedicines,
+      });
+    } catch (err) {
+      setExportError(err?.message || "Could not export medicine list.");
+    } finally {
+      setExportingType("");
     }
   };
 
@@ -992,37 +1069,77 @@ export function PublicQrView({
                   Weekly Medicine Stock &amp; PTR / PTC Price Ledger
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Showing {filteredMedicines.length} of {medicines.length}{" "}
-                  disclosed medicines
+                  {filteredMedicines.length === 0
+                    ? `Showing 0 of ${medicines.length} disclosed medicines`
+                    : `Showing ${startIndex + 1}–${Math.min(
+                        startIndex + ITEMS_PER_PAGE,
+                        filteredMedicines.length
+                      )} of ${filteredMedicines.length} disclosed medicines${
+                        filteredMedicines.length !== medicines.length
+                          ? ` (${medicines.length} total)`
+                          : ""
+                      }`}
                   {store.hospitalName ? ` • ${store.hospitalName}` : ""}
                 </p>
               </div>
 
-              <div className="inline-flex self-start rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold sm:self-auto">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setCatalogView("table")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
-                    catalogView === "table"
-                      ? "bg-emerald-700 text-white shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  disabled={Boolean(exportingType) || filteredMedicines.length === 0}
+                  onClick={() => handleExportMedicines("csv")}
+                  title="Download current medicine list as CSV"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Table2 className="h-3.5 w-3.5" />
-                  <span>Compliance Price Table View</span>
+                  {exportingType === "csv" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5 text-emerald-700" />
+                  )}
+                  <span>Download CSV</span>
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => setCatalogView("grid")}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
-                    catalogView === "grid"
-                      ? "bg-emerald-700 text-white shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  disabled={Boolean(exportingType) || filteredMedicines.length === 0}
+                  onClick={() => handleExportMedicines("xlsx")}
+                  title="Download current medicine list as Excel (.xlsx)"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                  <span>Storefront Grid View</span>
+                  {exportingType === "xlsx" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+                  ) : (
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+                  )}
+                  <span>Download Excel</span>
                 </button>
+
+                <div className="inline-flex self-start rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setCatalogView("table")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
+                      catalogView === "table"
+                        ? "bg-emerald-700 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Table2 className="h-3.5 w-3.5" />
+                    <span>Compliance Price Table View</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCatalogView("grid")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
+                      catalogView === "grid"
+                        ? "bg-emerald-700 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>Storefront Grid View</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1173,7 +1290,7 @@ export function PublicQrView({
           ) : catalogView === "grid" ? (
             /* Storefront Grid View: Sleek Horizontal-Split Clinical Cards */
             <div className="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-2">
-              {filteredMedicines.map((med) => {
+              {paginatedMedicines.map((med) => {
                 const isAvailable = med.stockStatus === "Available";
                 const badge = getDosageBadge(med.brandName);
                 const DosageIcon = badge.Icon;
@@ -1378,7 +1495,7 @@ export function PublicQrView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredMedicines.map((med, idx) => {
+                  {paginatedMedicines.map((med, idx) => {
                     const isAvailable = med.stockStatus === "Available";
                     return (
                       <tr
@@ -1386,7 +1503,7 @@ export function PublicQrView({
                         className="transition-colors odd:bg-white even:bg-slate-50/50 hover:bg-emerald-50/40"
                       >
                         <td className="px-3 py-3.5 font-mono text-xs font-bold text-slate-500">
-                          {idx + 1}
+                          {startIndex + idx + 1}
                         </td>
                         <td className="px-3 py-3.5 text-xs font-extrabold text-emerald-950 sm:text-sm">
                           {med.brandName}
@@ -1428,6 +1545,80 @@ export function PublicQrView({
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {exportError && (
+            <div className="border-t border-rose-200 bg-rose-50 px-5 py-2.5 text-xs font-bold text-rose-700">
+              {exportError}
+            </div>
+          )}
+
+          {/* Pagination Footer (10 per page + Next / Previous) */}
+          {filteredMedicines.length > 0 && (
+            <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/70 px-5 py-3.5 sm:flex-row sm:px-6">
+              <p className="text-xs font-semibold text-slate-600">
+                Showing{" "}
+                <span className="font-extrabold text-slate-900">
+                  {startIndex + 1}–
+                  {Math.min(startIndex + ITEMS_PER_PAGE, filteredMedicines.length)}
+                </span>{" "}
+                of{" "}
+                <span className="font-extrabold text-slate-900">
+                  {filteredMedicines.length}
+                </span>{" "}
+                medicines • Page{" "}
+                <span className="font-extrabold text-emerald-800">{safePage}</span>{" "}
+                of {totalPages}
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => handleGoToPage(safePage - 1)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Previous</span>
+                </button>
+
+                {visiblePageNumbers.map((pageNum, index) => {
+                  const prevPage = visiblePageNumbers[index - 1];
+                  const showEllipsis = prevPage && pageNum - prevPage > 1;
+                  return (
+                    <React.Fragment key={pageNum}>
+                      {showEllipsis && (
+                        <span className="px-1 text-xs font-bold text-slate-400">
+                          ...
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleGoToPage(pageNum)}
+                        aria-current={pageNum === safePage ? "page" : undefined}
+                        className={`min-w-[32px] rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition ${
+                          pageNum === safePage
+                            ? "bg-emerald-700 text-white shadow-xs"
+                            : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => handleGoToPage(safePage + 1)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                >
+                  <span>Next Page</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           )}
         </section>
