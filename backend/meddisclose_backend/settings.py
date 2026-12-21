@@ -171,6 +171,9 @@ if FRONTEND_DIST_DIR is not None:
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# Stream multi-MB Electron installers (.exe / .zip) through temp disk rather than RAM
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 STORAGES = {
     "default": {

@@ -16,6 +16,7 @@ from .models import (
     RegistrationPopupConfig,
     SaleBill,
     SaleBillItem,
+    SoftwareRelease,
     StockUpdateLog,
     SupplierParty,
     SupportRequest,
@@ -1175,3 +1176,66 @@ class SaleBillSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError("Add at least one medicine item to the bill.")
         return value
+
+
+def _human_size(num_bytes: int) -> str:
+    if not num_bytes or num_bytes <= 0:
+        return ""
+    units = ["B", "KB", "MB", "GB"]
+    size = float(num_bytes)
+    idx = 0
+    while size >= 1024 and idx < len(units) - 1:
+        size /= 1024.0
+        idx += 1
+    return f"{size:.1f} {units[idx]}" if idx >= 2 else f"{int(round(size))} {units[idx]}"
+
+
+class SoftwareReleaseSerializer(serializers.ModelSerializer):
+    platform_label = serializers.CharField(source="get_platform_display", read_only=True)
+    file_size_display = serializers.SerializerMethodField()
+    has_uploaded_file = serializers.SerializerMethodField()
+    download_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SoftwareRelease
+        fields = [
+            "id",
+            "software_name",
+            "version",
+            "platform",
+            "platform_label",
+            "description",
+            "release_notes",
+            "file_name",
+            "file_size_bytes",
+            "file_size_display",
+            "external_download_url",
+            "download_url",
+            "has_uploaded_file",
+            "is_active",
+            "is_latest",
+            "download_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "file_name",
+            "file_size_bytes",
+            "download_count",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_file_size_display(self, obj):
+        return _human_size(obj.file_size_bytes)
+
+    def get_has_uploaded_file(self, obj):
+        return bool(obj.installer_file)
+
+    def get_download_url(self, obj):
+        if not obj.installer_file and not obj.external_download_url:
+            return ""
+        path = f"/api/public/software/{obj.id}/download/"
+        req = self.context.get("request")
+        return req.build_absolute_uri(path) if req else path

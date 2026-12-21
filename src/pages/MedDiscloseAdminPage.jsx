@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FileCheck2,
   Gift,
+  HardDriveDownload,
   Headphones,
   IndianRupee,
   Loader2,
@@ -38,6 +39,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { PharmacistAvatar } from "../components/PharmacistAvatar";
 import { SuperAdminOcrPanel } from "../components/SuperAdminOcrPanel";
+import { SuperAdminSoftwarePanel } from "../components/SuperAdminSoftwarePanel";
 import {
   POPUP_THEMES,
   RegistrationOfferPopupCard,
@@ -1072,6 +1074,19 @@ export function MedDiscloseAdminPage() {
           >
             <Camera className="h-4 w-4" />
             <span>OCR Stock Scanner</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("software")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "software"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <HardDriveDownload className="h-4 w-4" />
+            <span>Software / Electron</span>
           </button>
         </div>
 
@@ -2606,6 +2621,9 @@ export function MedDiscloseAdminPage() {
             }}
           />
         )}
+
+        {/* TAB 8: ELECTRON DESKTOP & ANDROID SOFTWARE RELEASES */}
+        {activeTab === "software" && <SuperAdminSoftwarePanel />}
       </main>
 
       {/* Store Inspect & Edit Modal */}

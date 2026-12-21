@@ -48,6 +48,12 @@ from .ocr_views import (
     PlatformOcrCommitView,
     PlatformOcrExtractView,
 )
+from .software_views import (
+    PlatformSoftwareDetailView,
+    PlatformSoftwareListCreateView,
+    PublicSoftwareDownloadView,
+    PublicSoftwareListView,
+)
 
 urlpatterns = [
     path("health/", HealthCheckView.as_view(), name="health-check"),
@@ -76,6 +82,16 @@ urlpatterns = [
         "public/ai-chat/",
         PublicAIChatView.as_view(),
         name="public-ai-chat",
+    ),
+    path(
+        "public/software/",
+        PublicSoftwareListView.as_view(),
+        name="public-software-list",
+    ),
+    path(
+        "public/software/<int:pk>/download/",
+        PublicSoftwareDownloadView.as_view(),
+        name="public-software-download",
     ),
     path(
         "public/store/<slug:slug>/",
@@ -229,6 +245,17 @@ urlpatterns = [
         "platform/ocr/commit/",
         PlatformOcrCommitView.as_view(),
         name="platform-ocr-commit",
+    ),
+    # Super-Admin Desktop POS (Electron) & Android App Release Manager
+    path(
+        "platform/software/",
+        PlatformSoftwareListCreateView.as_view(),
+        name="platform-software-list",
+    ),
+    path(
+        "platform/software/<int:pk>/",
+        PlatformSoftwareDetailView.as_view(),
+        name="platform-software-detail",
     ),
     path(
         "platform/pharmacies/",

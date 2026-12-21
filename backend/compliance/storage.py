@@ -30,7 +30,9 @@ class DatabaseMediaStorage(FileSystemStorage):
         saved_name = super()._save(name, content)
         norm_name = self._norm(saved_name)
 
-        if raw_bytes:
+        # Mirror small/medium assets (<= 100 MB) into PostgreSQL StoredMedia for
+        # ephemeral container persistence while keeping large binaries safe on disk.
+        if raw_bytes and len(raw_bytes) <= 100 * 1024 * 1024:
             content_type = (
                 getattr(content, "content_type", None)
                 or mimetypes.guess_type(norm_name)[0]
@@ -47,7 +49,7 @@ class DatabaseMediaStorage(FileSystemStorage):
                         "size": len(raw_bytes),
                     },
                 )
-            except (OperationalError, ProgrammingError):
+            except Exception:
                 pass
 
         return saved_name

@@ -799,4 +799,53 @@ class SaleBillItem(models.Model):
     line_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
 
+class SoftwareRelease(models.Model):
+    """Hosted Electron Desktop POS / Android Companion App release downloadable on ReconMart."""
+
+    class PlatformType(models.TextChoices):
+        WINDOWS_DESKTOP = "WINDOWS_DESKTOP", "Windows Desktop POS (Electron .exe / .msi / .zip)"
+        ANDROID_MOBILE = "ANDROID_MOBILE", "Android Companion App (.apk)"
+        MAC_LINUX = "MAC_LINUX", "macOS / Linux Desktop (.dmg / .AppImage / .zip)"
+
+    software_name = models.CharField(
+        max_length=160,
+        default="ReconMart Pharmacy POS Software",
+    )
+    version = models.CharField(max_length=40, default="1.0.0")
+    platform = models.CharField(
+        max_length=30,
+        choices=PlatformType.choices,
+        default=PlatformType.WINDOWS_DESKTOP,
+        db_index=True,
+    )
+    description = models.CharField(
+        max_length=255,
+        blank=True,
+        default="Smart Offline-First Pharmacy Billing & Inventory Software (Electron Desktop + Companion App).",
+    )
+    release_notes = models.TextField(blank=True, default="")
+    installer_file = models.FileField(
+        upload_to="software_releases/",
+        blank=True,
+        null=True,
+    )
+    external_download_url = models.URLField(max_length=500, blank=True, default="")
+    file_name = models.CharField(max_length=255, blank=True, default="")
+    file_size_bytes = models.BigIntegerField(default=0)
+    is_active = models.BooleanField(default=True, db_index=True)
+    is_latest = models.BooleanField(default=True)
+    download_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_latest", "-created_at"]
+        verbose_name = "Software Release"
+        verbose_name_plural = "Software Releases"
+
+    def __str__(self) -> str:
+        return f"{self.software_name} v{self.version} ({self.platform})"
+
+
+
 

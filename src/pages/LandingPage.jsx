@@ -7,6 +7,7 @@ import {
   Check,
   Clock,
   CreditCard,
+  Download,
   ExternalLink,
   FileCheck2,
   FileSpreadsheet,
@@ -52,6 +53,7 @@ import {
   DEFAULT_POPUP_CONFIG,
   fetchPublicPopup,
   fetchPublicPricing,
+  fetchPublicSoftwareReleases,
 } from "../services/platformAdminService";
 
 function MedDiscloseLogo() {
@@ -72,6 +74,7 @@ export function LandingPage() {
   const [stores, setStores] = useState([]);
   const [loadingDirectory, setLoadingDirectory] = useState(true);
   const [pricing, setPricing] = useState(DEFAULT_PLATFORM_PRICING);
+  const [softwareReleases, setSoftwareReleases] = useState([]);
   const [popupConfig, setPopupConfig] = useState(DEFAULT_POPUP_CONFIG);
   const [popupOpen, setPopupOpen] = useState(false);
   const [infoModal, setInfoModal] = useState(null); // "terms" | "privacy" | "order" | "support" | null
@@ -92,6 +95,9 @@ export function LandingPage() {
       });
     fetchPublicPricing().then((cfg) => {
       if (active && cfg) setPricing(cfg);
+    });
+    fetchPublicSoftwareReleases().then((list) => {
+      if (active && Array.isArray(list)) setSoftwareReleases(list);
     });
     fetchPublicPopup().then((cfg) => {
       if (!active || !cfg) return;
@@ -1048,6 +1054,34 @@ export function LandingPage() {
                     </span>
                   </li>
                 </ul>
+
+                {(() => {
+                  const androidRel =
+                    softwareReleases.find(
+                      (r) => r.platform === "ANDROID_MOBILE" && r.is_latest && r.download_url
+                    ) ||
+                    softwareReleases.find(
+                      (r) => r.platform === "ANDROID_MOBILE" && r.download_url
+                    );
+                  if (!androidRel) return null;
+                  return (
+                    <div className="pt-2">
+                      <a
+                        href={androidRel.download_url}
+                        className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-100"
+                      >
+                        <Download className="h-3.5 w-3.5 text-emerald-700" />
+                        <span>
+                          Download Android App (v{androidRel.version}
+                          {androidRel.file_size_display
+                            ? ` • ${androidRel.file_size_display}`
+                            : ""}
+                          )
+                        </span>
+                      </a>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Right Preview Visual Box */}
@@ -1128,6 +1162,39 @@ export function LandingPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {(() => {
+                  const desktopRel =
+                    softwareReleases.find(
+                      (r) =>
+                        (r.platform === "WINDOWS_DESKTOP" ||
+                          r.platform === "MAC_LINUX") &&
+                        r.is_latest &&
+                        r.download_url
+                    ) ||
+                    softwareReleases.find(
+                      (r) =>
+                        (r.platform === "WINDOWS_DESKTOP" ||
+                          r.platform === "MAC_LINUX") &&
+                        r.download_url
+                    );
+                  if (!desktopRel) return null;
+                  return (
+                    <a
+                      href={desktopRel.download_url}
+                      className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-xs transition hover:bg-amber-300"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>
+                        Download Desktop POS (v{desktopRel.version}
+                        {desktopRel.file_size_display
+                          ? ` • ${desktopRel.file_size_display}`
+                          : ""}
+                        )
+                      </span>
+                    </a>
+                  );
+                })()}
+
                 <button
                   type="button"
                   onClick={() =>

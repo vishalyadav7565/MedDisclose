@@ -1,4 +1,9 @@
-import { djangoFetch, isDjangoApiConfigured } from "../lib/djangoApi";
+import {
+  djangoApiBaseUrl,
+  djangoFetch,
+  getDjangoAuth,
+  isDjangoApiConfigured,
+} from "../lib/djangoApi";
 import { INITIAL_STORES } from "../data/sampleData";
 
 export const DEFAULT_PLATFORM_PRICING = {
@@ -462,5 +467,95 @@ export async function commitPlatformOcrStock({
     method: "POST",
     auth: true,
     body: { pharmacy_id, rows, stock_mode },
+  });
+}
+
+export async function fetchPublicSoftwareReleases() {
+  if (!isDjangoApiConfigured) {
+    return [];
+  }
+  try {
+    const data = await djangoFetch("/api/public/software/");
+    return Array.isArray(data) ? data : data?.results || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchPlatformSoftwareReleases() {
+  if (!isDjangoApiConfigured) {
+    return [];
+  }
+  const data = await djangoFetch("/api/platform/software/", { auth: true });
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+export function uploadPlatformSoftwareRelease(formData, onProgress) {
+  if (!isDjangoApiConfigured) {
+    return Promise.reject(
+      new Error("Django API is required to upload software installers.")
+    );
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${djangoApiBaseUrl}/api/platform/software/`, true);
+
+    const session = getDjangoAuth();
+    if (session?.access) {
+      xhr.setRequestHeader("Authorization", `Bearer ${session.access}`);
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      let data = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+      } else {
+        reject(
+          new Error(
+            data?.detail || `Upload failed (HTTP ${xhr.status}).`
+          )
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error("Network error while uploading installer file."));
+    };
+
+    xhr.send(formData);
+  });
+}
+
+export async function updatePlatformSoftwareRelease(releaseId, patch) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to update software releases.");
+  }
+  return djangoFetch(`/api/platform/software/${releaseId}/`, {
+    method: "PATCH",
+    auth: true,
+    body: patch,
+  });
+}
+
+export async function deletePlatformSoftwareRelease(releaseId) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required to delete software releases.");
+  }
+  return djangoFetch(`/api/platform/software/${releaseId}/`, {
+    method: "DELETE",
+    auth: true,
   });
 }

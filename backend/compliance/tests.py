@@ -1224,3 +1224,67 @@ class MedDiscloseBackendTests(APITestCase):
         )
         self.assertEqual(public_list.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(public_list.data["results"]), 50)
+
+    def test_superadmin_software_release_upload_and_public_download(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # Store owner blocked (403)
+        owner_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "demomedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {owner_login.data['access']}"
+        )
+        denied = self.client.get("/api/platform/software/")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Super Admin uploads Electron setup file
+        User = get_user_model()
+        User.objects.create_superuser(
+            username="softadmin",
+            email="softadmin@reconmart.com",
+            password="SuperSecret@123",
+        )
+        admin_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "softadmin", "password": "SuperSecret@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
+        )
+
+        setup_file = SimpleUploadedFile(
+            "ReconMart-POS-Setup.exe",
+            b"MZ-electron-binary-payload",
+            content_type="application/octet-stream",
+        )
+        upload_resp = self.client.post(
+            "/api/platform/software/",
+            {
+                "software_name": "ReconMart POS Desktop",
+                "version": "1.2.0",
+                "platform": "WINDOWS_DESKTOP",
+                "installer_file": setup_file,
+                "is_latest": "true",
+                "is_active": "true",
+            },
+            format="multipart",
+        )
+        self.assertEqual(upload_resp.status_code, status.HTTP_201_CREATED)
+        release_id = upload_resp.data["id"]
+        self.assertEqual(upload_resp.data["file_name"], "ReconMart-POS-Setup.exe")
+
+        # Public listing + file download
+        self.client.credentials()
+        pub_list = self.client.get("/api/public/software/")
+        self.assertEqual(pub_list.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(pub_list.data), 1)
+
+        dl_resp = self.client.get(f"/api/public/software/{release_id}/download/")
+        self.assertEqual(dl_resp.status_code, status.HTTP_200_OK)
+        self.assertIn("ReconMart-POS-Setup.exe", dl_resp["Content-Disposition"])
+        body = b"".join(dl_resp.streaming_content)
+        self.assertEqual(body, b"MZ-electron-binary-payload")
