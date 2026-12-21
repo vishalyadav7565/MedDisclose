@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import re
 import shutil
@@ -6,7 +7,7 @@ from urllib.parse import urlparse
 from django.conf import settings
 from django.db import transaction
 from django.db.models import F
-from django.http import FileResponse, Http404, HttpResponseRedirect
+from django.http import FileResponse, Http404, HttpResponseRedirect, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -14,7 +15,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import SoftwareRelease
+from .models import SoftwareRelease, StoredMedia
 from .permissions import IsPlatformAdmin
 from .serializers import SoftwareReleaseSerializer
 
@@ -35,15 +36,55 @@ ALLOWED_SOFTWARE_EXTENSIONS = {
 }
 
 
+def _norm_media_name(name: str) -> str:
+    return str(name or "").replace("\\", "/").lstrip("/")
+
+
+def _manifest_name_for(rel_name: str) -> str:
+    return f"{_norm_media_name(rel_name)}.chunks.json"
+
+
+def _release_is_downloadable(release: SoftwareRelease) -> bool:
+    if release.external_download_url:
+        return True
+    if not release.installer_file:
+        return False
+    if release.installer_file.storage.exists(release.installer_file.name):
+        return True
+    return StoredMedia.objects.filter(
+        name=_manifest_name_for(release.installer_file.name)
+    ).exists()
+
+
+def _delete_stored_chunks_for_release(rel_name: str) -> None:
+    if not rel_name:
+        return
+    m_name = _manifest_name_for(rel_name)
+    manifest_row = StoredMedia.objects.filter(name=m_name).first()
+    if manifest_row:
+        try:
+            meta = json.loads(bytes(manifest_row.data).decode("utf-8"))
+            parts = meta.get("parts") or []
+            if parts:
+                StoredMedia.objects.filter(name__in=parts).delete()
+        except Exception:
+            pass
+        manifest_row.delete()
+
+
 class PublicSoftwareListView(APIView):
     """GET /api/public/software/ — List active downloadable Desktop POS & Companion App releases."""
 
     permission_classes = [AllowAny]
 
     def get(self, request):
-        releases = SoftwareRelease.objects.filter(is_active=True).order_by(
-            "-is_latest", "-created_at"
-        )
+        releases = [
+            rel
+            for rel in SoftwareRelease.objects.filter(is_active=True).order_by(
+                "-is_latest", "-created_at"
+            )
+            if _release_is_downloadable(rel)
+        ]
         return Response(
             SoftwareReleaseSerializer(
                 releases, many=True, context={"request": request}
@@ -60,26 +101,88 @@ class PublicSoftwareDownloadView(APIView):
         release = get_object_or_404(SoftwareRelease, pk=pk, is_active=True)
 
         if release.installer_file:
+            filename = release.file_name or Path(release.installer_file.name).name
+            # 1. Try local disk or single-blob StoredMedia
             try:
                 file_handle = release.installer_file.open("rb")
-            except Exception as exc:
-                if release.external_download_url:
+                SoftwareRelease.objects.filter(pk=release.pk).update(
+                    download_count=F("download_count") + 1
+                )
+                return FileResponse(
+                    file_handle,
+                    as_attachment=True,
+                    filename=filename,
+                    content_type="application/octet-stream",
+                )
+            except Exception:
+                pass
+
+            # 2. Fall back to DB-persisted 5 MB chunks (survives Railway redeploys)
+            manifest_row = StoredMedia.objects.filter(
+                name=_manifest_name_for(release.installer_file.name)
+            ).first()
+            if manifest_row:
+                try:
+                    meta = json.loads(bytes(manifest_row.data).decode("utf-8"))
+                    part_names = meta.get("parts") or []
+                except Exception:
+                    part_names = []
+
+                if part_names:
                     SoftwareRelease.objects.filter(pk=release.pk).update(
                         download_count=F("download_count") + 1
                     )
-                    return HttpResponseRedirect(release.external_download_url)
-                raise Http404("Installer file not found on server.") from exc
+                    target_disk = Path(settings.MEDIA_ROOT) / _norm_media_name(
+                        release.installer_file.name
+                    )
 
-            SoftwareRelease.objects.filter(pk=release.pk).update(
-                download_count=F("download_count") + 1
-            )
-            filename = release.file_name or Path(release.installer_file.name).name
-            return FileResponse(
-                file_handle,
-                as_attachment=True,
-                filename=filename,
-                content_type="application/octet-stream",
-            )
+                    def stream_chunks_and_warm_disk():
+                        tmp_path = target_disk.with_suffix(target_disk.suffix + ".tmp")
+                        tmp_fh = None
+                        try:
+                            target_disk.parent.mkdir(parents=True, exist_ok=True)
+                            tmp_fh = tmp_path.open("wb")
+                        except Exception:
+                            tmp_fh = None
+
+                        completed_all = True
+                        try:
+                            for p_name in part_names:
+                                row = StoredMedia.objects.filter(name=p_name).first()
+                                if not row:
+                                    completed_all = False
+                                    break
+                                chunk_bytes = bytes(row.data)
+                                if tmp_fh is not None:
+                                    tmp_fh.write(chunk_bytes)
+                                yield chunk_bytes
+                        finally:
+                            if tmp_fh is not None:
+                                tmp_fh.close()
+                                if completed_all:
+                                    try:
+                                        tmp_path.replace(target_disk)
+                                    except Exception:
+                                        tmp_path.unlink(missing_ok=True)
+                                else:
+                                    tmp_path.unlink(missing_ok=True)
+
+                    response = StreamingHttpResponse(
+                        stream_chunks_and_warm_disk(),
+                        content_type="application/octet-stream",
+                    )
+                    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+                    if release.file_size_bytes:
+                        response["Content-Length"] = str(release.file_size_bytes)
+                    return response
+
+            if release.external_download_url:
+                SoftwareRelease.objects.filter(pk=release.pk).update(
+                    download_count=F("download_count") + 1
+                )
+                return HttpResponseRedirect(release.external_download_url)
+
+            raise Http404("Installer file not found on server.")
 
         if release.external_download_url:
             SoftwareRelease.objects.filter(pk=release.pk).update(
@@ -235,6 +338,8 @@ class PlatformSoftwareDetailView(APIView):
                         {"detail": f"Unsupported installer format '{ext}'."},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
+                if release.installer_file:
+                    _delete_stored_chunks_for_release(release.installer_file.name)
                 release.file_name = Path(upload.name).name[:255]
                 release.file_size_bytes = int(getattr(upload, "size", 0) or 0)
                 release.installer_file = upload
@@ -249,6 +354,7 @@ class PlatformSoftwareDetailView(APIView):
     def delete(self, request, pk):
         release = get_object_or_404(SoftwareRelease, pk=pk)
         if release.installer_file:
+            _delete_stored_chunks_for_release(release.installer_file.name)
             try:
                 release.installer_file.delete(save=False)
             except Exception:
@@ -258,7 +364,7 @@ class PlatformSoftwareDetailView(APIView):
 
 
 class PlatformSoftwareChunkUploadView(APIView):
-    """POST /api/platform/software/chunk/ — Receive a 5 MB chunk to bypass 100 MB edge proxy limits."""
+    """POST /api/platform/software/chunk/ — Receive & persist a 5 MB chunk in DB + disk."""
 
     permission_classes = [IsAuthenticated, IsPlatformAdmin]
     parser_classes = [MultiPartParser, FormParser]
@@ -277,16 +383,26 @@ class PlatformSoftwareChunkUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        raw_bytes = chunk_file.read()
+        chunk_name = f"software_chunks/{upload_id}/part_{chunk_index:05d}"
+
         chunk_dir = Path(settings.MEDIA_ROOT) / "software_chunks" / upload_id
         chunk_dir.mkdir(parents=True, exist_ok=True)
         part_path = chunk_dir / f"part_{chunk_index:05d}"
+        part_path.write_bytes(raw_bytes)
 
-        with part_path.open("wb") as out_fh:
-            for buf in chunk_file.chunks():
-                out_fh.write(buf)
+        # Persist each 5 MB chunk in PostgreSQL StoredMedia so >100 MB installers survive redeploys
+        StoredMedia.objects.update_or_create(
+            name=chunk_name,
+            defaults={
+                "content_type": "application/octet-stream",
+                "data": raw_bytes,
+                "size": len(raw_bytes),
+            },
+        )
 
         return Response(
-            {"upload_id": upload_id, "chunk_index": chunk_index, "received_bytes": chunk_file.size},
+            {"upload_id": upload_id, "chunk_index": chunk_index, "received_bytes": len(raw_bytes)},
             status=status.HTTP_200_OK,
         )
 
@@ -320,14 +436,8 @@ class PlatformSoftwareChunkCompleteView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        part_names = [f"software_chunks/{upload_id}/part_{idx:05d}" for idx in range(total_chunks)]
         chunk_dir = Path(settings.MEDIA_ROOT) / "software_chunks" / upload_id
-        part_paths = [chunk_dir / f"part_{idx:05d}" for idx in range(total_chunks)]
-        missing = [p.name for p in part_paths if not p.is_file()]
-        if missing:
-            return Response(
-                {"detail": f"Missing uploaded chunk(s): {', '.join(missing[:3])}"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
         releases_dir = Path(settings.MEDIA_ROOT) / "software_releases"
         releases_dir.mkdir(parents=True, exist_ok=True)
@@ -341,12 +451,38 @@ class PlatformSoftwareChunkCompleteView(APIView):
 
         total_bytes = 0
         with target_path.open("wb") as final_fh:
-            for p_path in part_paths:
-                with p_path.open("rb") as part_fh:
-                    shutil.copyfileobj(part_fh, final_fh, length=1024 * 1024)
-                total_bytes += p_path.stat().st_size
+            for p_name in part_names:
+                disk_part = Path(settings.MEDIA_ROOT) / p_name
+                if disk_part.is_file():
+                    with disk_part.open("rb") as part_fh:
+                        shutil.copyfileobj(part_fh, final_fh, length=1024 * 1024)
+                    total_bytes += disk_part.stat().st_size
+                else:
+                    row = StoredMedia.objects.filter(name=p_name).first()
+                    if not row:
+                        target_path.unlink(missing_ok=True)
+                        return Response(
+                            {"detail": f"Missing uploaded chunk {p_name}."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    chunk_data = bytes(row.data)
+                    final_fh.write(chunk_data)
+                    total_bytes += len(chunk_data)
 
         shutil.rmtree(chunk_dir, ignore_errors=True)
+
+        rel_file_path = f"software_releases/{target_name}"
+        manifest_bytes = json.dumps(
+            {"parts": part_names, "size": total_bytes}
+        ).encode("utf-8")
+        StoredMedia.objects.update_or_create(
+            name=_manifest_name_for(rel_file_path),
+            defaults={
+                "content_type": "application/json",
+                "data": manifest_bytes,
+                "size": len(manifest_bytes),
+            },
+        )
 
         platform_val = str(
             request.data.get("platform") or SoftwareRelease.PlatformType.WINDOWS_DESKTOP
@@ -378,7 +514,7 @@ class PlatformSoftwareChunkCompleteView(APIView):
                 external_download_url=external_url,
                 file_name=raw_name[:255],
                 file_size_bytes=total_bytes,
-                installer_file=f"software_releases/{target_name}",
+                installer_file=rel_file_path,
                 is_active=is_active,
                 is_latest=is_latest,
             )

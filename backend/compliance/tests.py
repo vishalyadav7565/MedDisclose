@@ -1327,3 +1327,15 @@ class MedDiscloseBackendTests(APITestCase):
         dl_chunk = self.client.get(f"/api/public/software/{comp.data['id']}/download/")
         self.assertEqual(dl_chunk.status_code, status.HTTP_200_OK)
         self.assertEqual(b"".join(dl_chunk.streaming_content), b"CHUNK_A_CHUNK_B")
+
+        # Simulate Railway redeploy wiping ephemeral container disk -> download still streams from DB chunks!
+        from pathlib import Path
+        from django.conf import settings as django_settings
+        from .models import SoftwareRelease
+
+        rel_obj = SoftwareRelease.objects.get(pk=comp.data["id"])
+        disk_path = Path(django_settings.MEDIA_ROOT) / rel_obj.installer_file.name
+        disk_path.unlink(missing_ok=True)
+        dl_after_redeploy = self.client.get(f"/api/public/software/{rel_obj.id}/download/")
+        self.assertEqual(dl_after_redeploy.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(dl_after_redeploy.streaming_content), b"CHUNK_A_CHUNK_B")

@@ -18,6 +18,7 @@ from .models import (
     SaleBillItem,
     SoftwareRelease,
     StockUpdateLog,
+    StoredMedia,
     SupplierParty,
     SupportRequest,
     build_clean_slug,
@@ -1194,6 +1195,7 @@ class SoftwareReleaseSerializer(serializers.ModelSerializer):
     platform_label = serializers.CharField(source="get_platform_display", read_only=True)
     file_size_display = serializers.SerializerMethodField()
     has_uploaded_file = serializers.SerializerMethodField()
+    file_available_on_server = serializers.SerializerMethodField()
     download_url = serializers.SerializerMethodField()
 
     class Meta:
@@ -1212,6 +1214,7 @@ class SoftwareReleaseSerializer(serializers.ModelSerializer):
             "external_download_url",
             "download_url",
             "has_uploaded_file",
+            "file_available_on_server",
             "is_active",
             "is_latest",
             "download_count",
@@ -1232,6 +1235,16 @@ class SoftwareReleaseSerializer(serializers.ModelSerializer):
 
     def get_has_uploaded_file(self, obj):
         return bool(obj.installer_file)
+
+    def get_file_available_on_server(self, obj):
+        if obj.external_download_url:
+            return True
+        if not obj.installer_file:
+            return False
+        norm_name = str(obj.installer_file.name or "").replace("\\", "/").lstrip("/")
+        if obj.installer_file.storage.exists(obj.installer_file.name):
+            return True
+        return StoredMedia.objects.filter(name=f"{norm_name}.chunks.json").exists()
 
     def get_download_url(self, obj):
         if not obj.installer_file and not obj.external_download_url:

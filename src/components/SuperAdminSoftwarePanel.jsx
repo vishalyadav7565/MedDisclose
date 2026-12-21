@@ -269,7 +269,7 @@ export function SuperAdminSoftwarePanel() {
                   : "Click to choose Electron setup file (.exe / .zip / .apk)"}
               </span>
               <span className="text-[11px] text-slate-500">
-                Files &gt;20 MB upload automatically in 5 MB chunks (prevents 100 MB proxy cutoff). For permanent hosting across Railway redeploys on files &gt;100 MB, paste a GitHub Release URL below.
+                Files &gt;20 MB upload automatically in 5 MB chunks stored persistently in PostgreSQL so installers survive Railway redeploys (or paste a GitHub Release URL below).
               </span>
               <input
                 type="file"
@@ -426,6 +426,11 @@ export function SuperAdminSoftwarePanel() {
                           >
                             {rel.is_active ? "Public" : "Hidden"}
                           </span>
+                          {rel.file_available_on_server === false && (
+                            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                              File missing on server — Delete &amp; Re-upload
+                            </span>
+                          )}
                         </div>
 
                         <p className="mt-0.5 font-semibold text-teal-800">
