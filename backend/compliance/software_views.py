@@ -1,6 +1,9 @@
 from pathlib import Path
+import re
+import shutil
 from urllib.parse import urlparse
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import F
 from django.http import FileResponse, Http404, HttpResponseRedirect
@@ -252,3 +255,135 @@ class PlatformSoftwareDetailView(APIView):
                 pass
         release.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PlatformSoftwareChunkUploadView(APIView):
+    """POST /api/platform/software/chunk/ — Receive a 5 MB chunk to bypass 100 MB edge proxy limits."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        upload_id = re.sub(r"[^A-Za-z0-9_-]", "", str(request.data.get("upload_id") or ""))[:64]
+        chunk_file = request.FILES.get("chunk")
+        try:
+            chunk_index = int(request.data.get("chunk_index"))
+        except Exception:
+            chunk_index = -1
+
+        if not upload_id or not chunk_file or chunk_index < 0:
+            return Response(
+                {"detail": "Missing upload_id, chunk_index, or chunk file."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        chunk_dir = Path(settings.MEDIA_ROOT) / "software_chunks" / upload_id
+        chunk_dir.mkdir(parents=True, exist_ok=True)
+        part_path = chunk_dir / f"part_{chunk_index:05d}"
+
+        with part_path.open("wb") as out_fh:
+            for buf in chunk_file.chunks():
+                out_fh.write(buf)
+
+        return Response(
+            {"upload_id": upload_id, "chunk_index": chunk_index, "received_bytes": chunk_file.size},
+            status=status.HTTP_200_OK,
+        )
+
+
+class PlatformSoftwareChunkCompleteView(APIView):
+    """POST /api/platform/software/chunk-complete/ — Assemble uploaded chunks into a SoftwareRelease."""
+
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+    parser_classes = [JSONParser, FormParser]
+
+    def post(self, request):
+        upload_id = re.sub(r"[^A-Za-z0-9_-]", "", str(request.data.get("upload_id") or ""))[:64]
+        raw_name = Path(str(request.data.get("file_name") or "installer.exe")).name
+        safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", raw_name)[:200] or "installer.exe"
+        ext = Path(safe_name).suffix.lower()
+
+        if ext not in ALLOWED_SOFTWARE_EXTENSIONS:
+            return Response(
+                {"detail": f"Unsupported installer format '{ext}'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            total_chunks = int(request.data.get("total_chunks") or 0)
+        except Exception:
+            total_chunks = 0
+
+        if not upload_id or total_chunks <= 0:
+            return Response(
+                {"detail": "Missing upload_id or total_chunks."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        chunk_dir = Path(settings.MEDIA_ROOT) / "software_chunks" / upload_id
+        part_paths = [chunk_dir / f"part_{idx:05d}" for idx in range(total_chunks)]
+        missing = [p.name for p in part_paths if not p.is_file()]
+        if missing:
+            return Response(
+                {"detail": f"Missing uploaded chunk(s): {', '.join(missing[:3])}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        releases_dir = Path(settings.MEDIA_ROOT) / "software_releases"
+        releases_dir.mkdir(parents=True, exist_ok=True)
+
+        target_name = safe_name
+        target_path = releases_dir / target_name
+        if target_path.exists():
+            stem = Path(safe_name).stem
+            target_name = f"{stem}_{upload_id[:8]}{ext}"
+            target_path = releases_dir / target_name
+
+        total_bytes = 0
+        with target_path.open("wb") as final_fh:
+            for p_path in part_paths:
+                with p_path.open("rb") as part_fh:
+                    shutil.copyfileobj(part_fh, final_fh, length=1024 * 1024)
+                total_bytes += p_path.stat().st_size
+
+        shutil.rmtree(chunk_dir, ignore_errors=True)
+
+        platform_val = str(
+            request.data.get("platform") or SoftwareRelease.PlatformType.WINDOWS_DESKTOP
+        ).strip()
+        if platform_val not in SoftwareRelease.PlatformType.values:
+            platform_val = SoftwareRelease.PlatformType.WINDOWS_DESKTOP
+
+        is_active = str(request.data.get("is_active", "true")).lower() in ("1", "true", "yes")
+        is_latest = str(request.data.get("is_latest", "true")).lower() in ("1", "true", "yes")
+        external_url = str(request.data.get("external_download_url") or "").strip()
+
+        with transaction.atomic():
+            if is_latest:
+                SoftwareRelease.objects.filter(platform=platform_val, is_latest=True).update(
+                    is_latest=False
+                )
+            release = SoftwareRelease.objects.create(
+                software_name=(
+                    str(request.data.get("software_name") or "").strip()
+                    or "ReconMart Pharmacy POS Software"
+                )[:160],
+                version=(str(request.data.get("version") or "").strip() or "1.0.0")[:40],
+                platform=platform_val,
+                description=(
+                    str(request.data.get("description") or "").strip()
+                    or "Smart Offline-First Pharmacy Billing & Inventory Software."
+                )[:255],
+                release_notes=str(request.data.get("release_notes") or "").strip(),
+                external_download_url=external_url,
+                file_name=raw_name[:255],
+                file_size_bytes=total_bytes,
+                installer_file=f"software_releases/{target_name}",
+                is_active=is_active,
+                is_latest=is_latest,
+            )
+
+        return Response(
+            SoftwareReleaseSerializer(release, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )

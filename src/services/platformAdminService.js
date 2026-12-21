@@ -490,11 +490,63 @@ export async function fetchPlatformSoftwareReleases() {
   return Array.isArray(data) ? data : data?.results || [];
 }
 
-export function uploadPlatformSoftwareRelease(formData, onProgress) {
+const CHUNK_THRESHOLD_BYTES = 20 * 1024 * 1024; // 20 MB -> switch to 5 MB chunks (bypasses 100 MB Cloudflare proxy limit)
+const CHUNK_SIZE_BYTES = 5 * 1024 * 1024;
+
+export async function uploadPlatformSoftwareRelease(formData, onProgress) {
   if (!isDjangoApiConfigured) {
-    return Promise.reject(
-      new Error("Django API is required to upload software installers.")
-    );
+    throw new Error("Django API is required to upload software installers.");
+  }
+
+  const file = formData.get("installer_file");
+  if (file && file.size > CHUNK_THRESHOLD_BYTES) {
+    const uploadId = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
+
+    for (let idx = 0; idx < totalChunks; idx += 1) {
+      const start = idx * CHUNK_SIZE_BYTES;
+      const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
+      const chunkBlob = file.slice(start, end);
+
+      const chunkFd = new FormData();
+      chunkFd.append("upload_id", uploadId);
+      chunkFd.append("chunk_index", String(idx));
+      chunkFd.append("total_chunks", String(totalChunks));
+      chunkFd.append("chunk", chunkBlob, `${file.name}.part${idx}`);
+
+      await djangoFetch("/api/platform/software/chunk/", {
+        method: "POST",
+        auth: true,
+        body: chunkFd,
+      });
+
+      if (onProgress) {
+        const pct = Math.min(98, Math.round(((idx + 1) / totalChunks) * 98));
+        onProgress(pct);
+      }
+    }
+
+    const completePayload = {
+      upload_id: uploadId,
+      total_chunks: totalChunks,
+      file_name: file.name,
+      software_name: formData.get("software_name") || "ReconMart Pharmacy POS Software",
+      version: formData.get("version") || "1.0.0",
+      platform: formData.get("platform") || "WINDOWS_DESKTOP",
+      description: formData.get("description") || "",
+      release_notes: formData.get("release_notes") || "",
+      external_download_url: formData.get("external_download_url") || "",
+      is_latest: formData.get("is_latest") !== "false",
+      is_active: formData.get("is_active") !== "false",
+    };
+
+    const result = await djangoFetch("/api/platform/software/chunk-complete/", {
+      method: "POST",
+      auth: true,
+      body: completePayload,
+    });
+    if (onProgress) onProgress(100);
+    return result;
   }
 
   return new Promise((resolve, reject) => {

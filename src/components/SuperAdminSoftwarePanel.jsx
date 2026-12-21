@@ -269,7 +269,7 @@ export function SuperAdminSoftwarePanel() {
                   : "Click to choose Electron setup file (.exe / .zip / .apk)"}
               </span>
               <span className="text-[11px] text-slate-500">
-                Files up to 100 MB persist in database across redeploys; for larger installers you can also paste a GitHub Release / Google Drive link below.
+                Files &gt;20 MB upload automatically in 5 MB chunks (prevents 100 MB proxy cutoff). For permanent hosting across Railway redeploys on files &gt;100 MB, paste a GitHub Release URL below.
               </span>
               <input
                 type="file"

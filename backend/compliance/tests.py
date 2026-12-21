@@ -1288,3 +1288,42 @@ class MedDiscloseBackendTests(APITestCase):
         self.assertIn("ReconMart-POS-Setup.exe", dl_resp["Content-Disposition"])
         body = b"".join(dl_resp.streaming_content)
         self.assertEqual(body, b"MZ-electron-binary-payload")
+
+        # Chunked upload flow (for >100MB installers bypassing Cloudflare limit)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
+        )
+        c0 = SimpleUploadedFile("p0", b"CHUNK_A_", content_type="application/octet-stream")
+        c1 = SimpleUploadedFile("p1", b"CHUNK_B", content_type="application/octet-stream")
+        r0 = self.client.post(
+            "/api/platform/software/chunk/",
+            {"upload_id": "testchunk99", "chunk_index": 0, "total_chunks": 2, "chunk": c0},
+            format="multipart",
+        )
+        r1 = self.client.post(
+            "/api/platform/software/chunk/",
+            {"upload_id": "testchunk99", "chunk_index": 1, "total_chunks": 2, "chunk": c1},
+            format="multipart",
+        )
+        self.assertEqual(r0.status_code, status.HTTP_200_OK)
+        self.assertEqual(r1.status_code, status.HTTP_200_OK)
+
+        comp = self.client.post(
+            "/api/platform/software/chunk-complete/",
+            {
+                "upload_id": "testchunk99",
+                "total_chunks": 2,
+                "file_name": "PharmaCarePro-Setup-1.0.0.exe",
+                "software_name": "PharmaCare Pro",
+                "version": "1.0.0",
+                "platform": "WINDOWS_DESKTOP",
+            },
+            format="json",
+        )
+        self.assertEqual(comp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(comp.data["file_size_bytes"], 15)
+
+        self.client.credentials()
+        dl_chunk = self.client.get(f"/api/public/software/{comp.data['id']}/download/")
+        self.assertEqual(dl_chunk.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(dl_chunk.streaming_content), b"CHUNK_A_CHUNK_B")

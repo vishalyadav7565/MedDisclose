@@ -49,6 +49,8 @@ from .ocr_views import (
     PlatformOcrExtractView,
 )
 from .software_views import (
+    PlatformSoftwareChunkCompleteView,
+    PlatformSoftwareChunkUploadView,
     PlatformSoftwareDetailView,
     PlatformSoftwareListCreateView,
     PublicSoftwareDownloadView,
@@ -251,6 +253,16 @@ urlpatterns = [
         "platform/software/",
         PlatformSoftwareListCreateView.as_view(),
         name="platform-software-list",
+    ),
+    path(
+        "platform/software/chunk/",
+        PlatformSoftwareChunkUploadView.as_view(),
+        name="platform-software-chunk",
+    ),
+    path(
+        "platform/software/chunk-complete/",
+        PlatformSoftwareChunkCompleteView.as_view(),
+        name="platform-software-chunk-complete",
     ),
     path(
         "platform/software/<int:pk>/",
