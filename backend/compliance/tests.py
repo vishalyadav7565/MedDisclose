@@ -1339,3 +1339,58 @@ class MedDiscloseBackendTests(APITestCase):
         dl_after_redeploy = self.client.get(f"/api/public/software/{rel_obj.id}/download/")
         self.assertEqual(dl_after_redeploy.status_code, status.HTTP_200_OK)
         self.assertEqual(b"".join(dl_after_redeploy.streaming_content), b"CHUNK_A_CHUNK_B")
+
+    def test_robots_txt_sitemap_xml_and_route_meta(self):
+        from django.test import RequestFactory, override_settings
+        from .seo_views import apply_route_seo_meta
+
+        # Robots & Sitemap
+        robots_res = self.client.get("/robots.txt")
+        self.assertEqual(robots_res.status_code, status.HTTP_200_OK)
+        self.assertIn("text/plain", robots_res["Content-Type"])
+        robots_text = robots_res.content.decode("utf-8")
+        self.assertIn("Disallow: /api/", robots_text)
+        self.assertIn("Sitemap:", robots_text)
+
+        # Pause bhagwati_store so inactive stores stay out of sitemap
+        self.bhagwati_store.is_active = False
+        self.bhagwati_store.save(update_fields=["is_active"])
+        try:
+            sitemap_res = self.client.get("/sitemap.xml")
+            self.assertEqual(sitemap_res.status_code, status.HTTP_200_OK)
+            self.assertIn("application/xml", sitemap_res["Content-Type"])
+            xml_text = sitemap_res.content.decode("utf-8")
+            self.assertIn(f"/{self.demo_store.slug}/home", xml_text)
+            self.assertNotIn(f"/{self.bhagwati_store.slug}/home", xml_text)
+        finally:
+            self.bhagwati_store.is_active = True
+            self.bhagwati_store.save(update_fields=["is_active"])
+
+        # Per-route SEO metadata injection
+        sample_html = (
+            '<!doctype html><html><head>'
+            '<meta name="robots" content="index, follow" />'
+            '<title>Default Title</title>'
+            '<meta name="description" content="Default desc" />'
+            '<link rel="canonical" href="https://reconmart.com/" />'
+            '<meta property="og:title" content="Default OG" />'
+            '<meta property="og:description" content="Default OG desc" />'
+            '<meta property="og:url" content="https://reconmart.com/" />'
+            '<meta name="twitter:title" content="Default TW" />'
+            '<meta name="twitter:description" content="Default TW desc" />'
+            '</head><body></body></html>'
+        )
+        rf = RequestFactory()
+        with override_settings(
+            FRONTEND_URL="https://reconmart.com",
+            GOOGLE_SITE_VERIFICATION="test-gsc-token-123",
+        ):
+            store_html = apply_route_seo_meta(
+                sample_html, rf.get(f"/{self.demo_store.slug}/home")
+            )
+            self.assertIn(self.demo_store.name, store_html)
+            self.assertIn('name="google-site-verification" content="test-gsc-token-123"', store_html)
+            self.assertIn(f'href="https://reconmart.com/{self.demo_store.slug}/home"', store_html)
+
+            admin_html = apply_route_seo_meta(sample_html, rf.get("/reconmart-admin"))
+            self.assertIn('name="robots" content="noindex, nofollow"', admin_html)

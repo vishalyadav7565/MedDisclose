@@ -1,3 +1,4 @@
+from io import BytesIO
 import mimetypes
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 
 from compliance.models import StoredMedia
+from compliance.seo_views import apply_route_seo_meta, robots_txt_view, sitemap_xml_view
 
 
 def serve_spa_asset(request, subdir, path):
@@ -22,7 +24,12 @@ def serve_spa_index(request, *_args, **_kwargs):
     index_path = dist_dir / "index.html" if dist_dir else None
     if not index_path or not index_path.is_file():
         raise Http404("Frontend build not found.")
-    response = FileResponse(index_path.open("rb"), content_type="text/html; charset=utf-8")
+    html_text = index_path.read_text(encoding="utf-8")
+    html_text = apply_route_seo_meta(html_text, request)
+    response = FileResponse(
+        BytesIO(html_text.encode("utf-8")),
+        content_type="text/html; charset=utf-8",
+    )
     response["Cache-Control"] = "no-store, no-cache, must-revalidate"
     return response
 
@@ -53,6 +60,8 @@ def serve_media_file(request, path):
 
 urlpatterns = [
     path("django-admin/", admin.site.urls),
+    path("robots.txt", robots_txt_view, name="robots-txt"),
+    path("sitemap.xml", sitemap_xml_view, name="sitemap-xml"),
     path("api/", include("compliance.urls")),
 ]
 

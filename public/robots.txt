@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /django-admin/
+Disallow: /reconmart-admin
+Disallow: /meddisclose-admin
+Disallow: /admin
+
+Sitemap: https://reconmart.com/sitemap.xml
