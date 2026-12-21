@@ -311,10 +311,32 @@ async function uploadToSupabaseAssets(folder, file) {
 // Public Directory & Store Endpoints
 // ---------------------------------------------------------------------------
 
+async function fetchAllPaginatedResults(basePath, options = {}, pageSize = 1000) {
+  const allRows = [];
+  let page = 1;
+  const maxPages = 50;
+
+  while (page <= maxPages) {
+    const separator = basePath.includes("?") ? "&" : "?";
+    const pathWithQuery = `${basePath}${separator}page_size=${pageSize}&page=${page}`;
+    const payload = await djangoFetch(pathWithQuery, options);
+    if (Array.isArray(payload)) {
+      return payload;
+    }
+    const pageRows = payload?.results || [];
+    allRows.push(...pageRows);
+    if (!payload?.next || pageRows.length === 0) {
+      break;
+    }
+    page += 1;
+  }
+
+  return allRows;
+}
+
 export async function fetchPublicStoreDirectory() {
   if (isDjangoApiConfigured) {
-    const data = await djangoFetch("/api/public/directory/?page_size=50");
-    const rows = Array.isArray(data) ? data : data?.results || [];
+    const rows = await fetchAllPaginatedResults("/api/public/directory/", {}, 500);
     return rows.map((row) => ({
       id: row.id,
       slug: row.slug,
@@ -387,13 +409,11 @@ export async function fetchPublicStoreBySlug(rawSlug) {
       const storePayload = await djangoFetch(`/api/public/store/${cleanSlug}/`, {
         cache: "no-store",
       });
-      const medsPayload = await djangoFetch(
-        `/api/public/store/${cleanSlug}/medicines/?page_size=500`,
-        { cache: "no-store" }
+      const medRows = await fetchAllPaginatedResults(
+        `/api/public/store/${cleanSlug}/medicines/`,
+        { cache: "no-store" },
+        1000
       );
-      const medRows = Array.isArray(medsPayload)
-        ? medsPayload
-        : medsPayload?.results || [];
       return { ...mapDjangoStore(storePayload, medRows), isDemoFallback: false };
     } catch (err) {
       if (
@@ -467,12 +487,11 @@ export async function fetchMyStore(userId) {
     const profile = await djangoFetch("/api/admin/pharmacy/profile/", {
       auth: true,
     });
-    const medsPayload = await djangoFetch("/api/admin/medicines/?page_size=500", {
-      auth: true,
-    });
-    const meds = Array.isArray(medsPayload)
-      ? medsPayload
-      : medsPayload?.results || [];
+    const meds = await fetchAllPaginatedResults(
+      "/api/admin/medicines/",
+      { auth: true },
+      1000
+    );
     return mapDjangoStore(profile, meds);
   }
 

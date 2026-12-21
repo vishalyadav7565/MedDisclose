@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Building2,
+  Camera,
   CheckCircle2,
   ClipboardList,
   ExternalLink,
@@ -36,6 +37,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { PharmacistAvatar } from "../components/PharmacistAvatar";
+import { SuperAdminOcrPanel } from "../components/SuperAdminOcrPanel";
 import {
   POPUP_THEMES,
   RegistrationOfferPopupCard,
@@ -132,6 +134,7 @@ export function MedDiscloseAdminPage() {
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState(null);
   const [broadcastError, setBroadcastError] = useState("");
+  const [ocrPharmacyId, setOcrPharmacyId] = useState("");
 
   const planLabels = useMemo(
     () => ({
@@ -423,6 +426,12 @@ export function MedDiscloseAdminPage() {
     } finally {
       setSendingBroadcast(false);
     }
+  };
+
+  const openOcrForStore = (store) => {
+    setSelectedDetail(null);
+    setOcrPharmacyId(String(store.id));
+    setActiveTab("ocr");
   };
 
   const openEmailComposerForStore = (store) => {
@@ -1050,6 +1059,19 @@ export function MedDiscloseAdminPage() {
           >
             <Mail className="h-4 w-4" />
             <span>Send Email</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("ocr")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "ocr"
+                ? "bg-emerald-700 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Camera className="h-4 w-4" />
+            <span>OCR Stock Scanner</span>
           </button>
         </div>
 
@@ -2572,6 +2594,18 @@ export function MedDiscloseAdminPage() {
             </div>
           </section>
         )}
+
+        {/* TAB 7: SUPER-ADMIN ONLY OCR PHOTO STOCK SCANNER */}
+        {activeTab === "ocr" && (
+          <SuperAdminOcrPanel
+            pharmacies={pharmacies}
+            initialPharmacyId={ocrPharmacyId}
+            onStockCommitted={async (res) => {
+              if (res?.detail) setToast(res.detail);
+              await loadPlatformData();
+            }}
+          />
+        )}
       </main>
 
       {/* Store Inspect & Edit Modal */}
@@ -2695,6 +2729,14 @@ export function MedDiscloseAdminPage() {
                     >
                       <Send className="h-3 w-3" />
                       <span>Custom Info Mail</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openOcrForStore(selectedDetail.pharmacy)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-950 hover:bg-amber-100"
+                    >
+                      <Camera className="h-3 w-3" />
+                      <span>OCR Stock Update</span>
                     </button>
                   </div>
                 </div>

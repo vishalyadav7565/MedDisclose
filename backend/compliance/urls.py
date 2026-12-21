@@ -44,6 +44,10 @@ from .erp_views import (
     ErpSaleBillListCreateView,
     ErpSummaryView,
 )
+from .ocr_views import (
+    PlatformOcrCommitView,
+    PlatformOcrExtractView,
+)
 
 urlpatterns = [
     path("health/", HealthCheckView.as_view(), name="health-check"),
@@ -214,6 +218,17 @@ urlpatterns = [
         "platform/send-email/",
         PlatformBroadcastEmailView.as_view(),
         name="platform-send-email",
+    ),
+    # Super-Admin ONLY OCR Photo Stock Extraction & Table Update
+    path(
+        "platform/ocr/extract/",
+        PlatformOcrExtractView.as_view(),
+        name="platform-ocr-extract",
+    ),
+    path(
+        "platform/ocr/commit/",
+        PlatformOcrCommitView.as_view(),
+        name="platform-ocr-commit",
     ),
     path(
         "platform/pharmacies/",

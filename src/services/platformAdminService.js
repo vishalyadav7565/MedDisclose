@@ -203,7 +203,7 @@ export async function fetchPlatformPharmacies(filters = {}) {
   }
 
   const params = new URLSearchParams();
-  params.set("page_size", "100");
+  params.set("page_size", "500");
   if (filters.search) params.set("search", filters.search.trim());
   if (filters.is_active !== undefined && filters.is_active !== "all") {
     params.set("is_active", filters.is_active);
@@ -221,10 +221,20 @@ export async function fetchPlatformPharmacies(filters = {}) {
     params.set("ordering", filters.ordering);
   }
 
-  const data = await djangoFetch(`/api/platform/pharmacies/?${params.toString()}`, {
-    auth: true,
-  });
-  return Array.isArray(data) ? data : data?.results || [];
+  const allStores = [];
+  let page = 1;
+  while (page <= 20) {
+    params.set("page", String(page));
+    const data = await djangoFetch(`/api/platform/pharmacies/?${params.toString()}`, {
+      auth: true,
+    });
+    if (Array.isArray(data)) return data;
+    const rows = data?.results || [];
+    allStores.push(...rows);
+    if (!data?.next || rows.length === 0) break;
+    page += 1;
+  }
+  return allStores;
 }
 
 export async function fetchPlatformPharmacyDetail(pharmacyId) {
@@ -373,5 +383,84 @@ export async function sendPublicAIChatMessage({
       history,
       store_slug,
     },
+  });
+}
+
+async function runBrowserTesseractOcr(file, onProgress) {
+  const { createWorker } = await import("tesseract.js");
+  const worker = await createWorker("eng", 1, {
+    logger: (m) => {
+      if (onProgress && m?.status) {
+        const pct = typeof m.progress === "number" ? Math.round(m.progress * 100) : null;
+        onProgress(pct !== null ? `${m.status} (${pct}%)` : m.status);
+      }
+    },
+  });
+  try {
+    const result = await worker.recognize(file);
+    return String(result?.data?.text || "").trim();
+  } finally {
+    await worker.terminate();
+  }
+}
+
+export async function extractPlatformOcrStock({
+  file = null,
+  ocrText = "",
+  onProgress,
+}) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required for Super-Admin OCR extraction.");
+  }
+
+  const formData = new FormData();
+  if (file) formData.append("image", file);
+  if (ocrText.trim()) formData.append("ocr_text", ocrText.trim());
+
+  if (onProgress) onProgress("Uploading photo to ReconMart OCR...");
+  const initialRes = await djangoFetch("/api/platform/ocr/extract/", {
+    method: "POST",
+    auth: true,
+    body: formData,
+  });
+
+  if (initialRes?.needs_client_ocr && file) {
+    if (onProgress) onProgress("Running browser Tesseract OCR on photo...");
+    const recognizedText = await runBrowserTesseractOcr(file, onProgress);
+    if (!recognizedText) {
+      return {
+        engine: "client_tesseract",
+        raw_text: "",
+        rows: [],
+        needs_client_ocr: false,
+      };
+    }
+    if (onProgress) onProgress("Parsing extracted medicine rows...");
+    const parsedRes = await djangoFetch("/api/platform/ocr/extract/", {
+      method: "POST",
+      auth: true,
+      body: { ocr_text: recognizedText },
+    });
+    return {
+      ...parsedRes,
+      engine: "browser_tesseract_ocr",
+    };
+  }
+
+  return initialRes;
+}
+
+export async function commitPlatformOcrStock({
+  pharmacy_id,
+  rows,
+  stock_mode = "set",
+}) {
+  if (!isDjangoApiConfigured) {
+    throw new Error("Django API is required for Super-Admin OCR stock update.");
+  }
+  return djangoFetch("/api/platform/ocr/commit/", {
+    method: "POST",
+    auth: true,
+    body: { pharmacy_id, rows, stock_mode },
   });
 }

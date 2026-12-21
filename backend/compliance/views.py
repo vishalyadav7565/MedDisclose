@@ -1321,8 +1321,8 @@ class PlatformPharmacyDetailView(APIView):
 
     def get(self, request, pk):
         pharmacy = self._get_pharmacy(pk)
-        medicines = pharmacy.medicines.all()[:200]
-        logs = pharmacy.update_logs.all()[:20]
+        medicines = pharmacy.medicines.all()[:2000]
+        logs = pharmacy.update_logs.all()[:30]
         return Response(
             {
                 "pharmacy": PlatformPharmacySerializer(

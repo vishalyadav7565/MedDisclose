@@ -1088,3 +1088,139 @@ class MedDiscloseBackendTests(APITestCase):
         )
         isolated = self.client.get(f"/api/admin/erp/parties/{supplier_id}/")
         self.assertEqual(isolated.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_superadmin_only_ocr_extract_and_stock_commit(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+        import io
+        from .models import MedicineStock, StockUpdateLog
+
+        # 1. Store owner MUST receive 403 Forbidden on both OCR endpoints
+        owner_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "demomedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {owner_login.data['access']}"
+        )
+        denied_extract = self.client.post(
+            "/api/platform/ocr/extract/",
+            {"ocr_text": "Dolo 650 | Micro | 11/28 | 25.00 | 30.00 | 33.00 | 20"},
+            format="json",
+        )
+        self.assertEqual(denied_extract.status_code, status.HTTP_403_FORBIDDEN)
+
+        denied_commit = self.client.post(
+            "/api/platform/ocr/commit/",
+            {
+                "pharmacy_id": self.demo_store.id,
+                "rows": [{"brand_name": "Dolo 650", "ptr_price": 25, "ptc_price": 30}],
+            },
+            format="json",
+        )
+        self.assertEqual(denied_commit.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. Platform Super Admin can scan photo & parse OCR text
+        User = get_user_model()
+        User.objects.create_superuser(
+            username="ocrsuper",
+            email="ocradmin@reconmart.com",
+            password="SuperSecret@123",
+        )
+        admin_login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "ocrsuper", "password": "SuperSecret@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {admin_login.data['access']}"
+        )
+
+        # Upload a PNG image without LLM key configured -> signals client_tesseract fallback
+        buf = io.BytesIO()
+        Image.new("RGB", (40, 40), color=(255, 255, 255)).save(buf, format="PNG")
+        png_file = SimpleUploadedFile("bill.png", buf.getvalue(), content_type="image/png")
+        img_resp = self.client.post(
+            "/api/platform/ocr/extract/",
+            {"image": png_file},
+            format="multipart",
+        )
+        self.assertEqual(img_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(img_resp.data["needs_client_ocr"])
+
+        # Parse OCR text lines into structured stock rows
+        text_resp = self.client.post(
+            "/api/platform/ocr/extract/",
+            {
+                "ocr_text": "1 OcrPan 40 | Alkem | Pantoprazole 40mg | P40B1 | 08/29 | 88.50 | 110.00 | 125.00 | 25"
+            },
+            format="json",
+        )
+        self.assertEqual(text_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(text_resp.data["rows"]), 1)
+        parsed_row = text_resp.data["rows"][0]
+        self.assertEqual(parsed_row["brand_name"], "OcrPan 40")
+        self.assertEqual(parsed_row["expiry_date"], "2029-08-31")
+
+        # 3. Super Admin commits reviewed OCR rows to store's MedicineStock table
+        commit_resp = self.client.post(
+            "/api/platform/ocr/commit/",
+            {
+                "pharmacy_id": self.demo_store.id,
+                "stock_mode": "set",
+                "rows": text_resp.data["rows"],
+            },
+            format="json",
+        )
+        self.assertEqual(commit_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(commit_resp.data["created_count"], 1)
+        saved_med = MedicineStock.objects.get(
+            pharmacy=self.demo_store, brand_name="OcrPan 40"
+        )
+        self.assertEqual(saved_med.stock_quantity, 25)
+        self.assertTrue(
+            StockUpdateLog.objects.filter(
+                pharmacy=self.demo_store, remarks__icontains="SuperAdmin OCR"
+            ).exists()
+        )
+
+    def test_medicines_more_than_25_bulk_upload_and_listing(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        login = self.client.post(
+            "/api/auth/login/",
+            {"identifier": "demomedical", "password": "DemoPass@123"},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {login.data['access']}"
+        )
+
+        # Upload 35 new medicines via bulk CSV upload (> 25 default page size)
+        lines = ["Manufacturer Name,Brand Name,Generic Drug Name,PTR,PTC,In Stock"]
+        for i in range(1, 36):
+            lines.append(f"Mfg{i},BulkMed-{i:02d},Salt-{i:02d},50.00,65.00,Available")
+        csv_bytes = "\n".join(lines).encode("utf-8")
+        csv_file = SimpleUploadedFile("bulk35.csv", csv_bytes, content_type="text/csv")
+
+        upload_resp = self.client.post(
+            "/api/admin/medicines/bulk-upload/",
+            {"file": csv_file},
+            format="multipart",
+        )
+        self.assertEqual(upload_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(upload_resp.data["created_count"], 35)
+
+        # Admin endpoint with ?page_size=500 must return all 50 (15 seeded + 35 uploaded)
+        admin_list = self.client.get("/api/admin/medicines/?page_size=500")
+        self.assertEqual(admin_list.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(admin_list.data["results"]), 50)
+
+        # Public QR endpoint with ?page_size=500 must also return all 50
+        self.client.credentials()
+        public_list = self.client.get(
+            f"/api/public/store/{self.demo_store.slug}/medicines/?page_size=500"
+        )
+        self.assertEqual(public_list.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(public_list.data["results"]), 50)
